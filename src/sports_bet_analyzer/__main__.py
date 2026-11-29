@@ -9,3 +9,4 @@ if __name__ == "__main__":
         host=os.getenv("API_HOST", "127.0.0.1"),
         port=int(os.getenv("API_PORT", "8000")),
     )
+# todo: create a batch process that will load sports lines that runs on wednesdays and fridays

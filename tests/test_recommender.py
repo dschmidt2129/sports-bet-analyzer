@@ -92,7 +92,7 @@ def test_cold_start_abstains_when_edge_does_not_clear_threshold(tmp_path):
 
 def test_recommend_for_game_uses_trained_model_when_available(tmp_path):
     model = {"bias": 0.0, "weights": {"fpi_diff": 1.0}}
-    (tmp_path / "spread.json").write_text(json.dumps(model), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
     predictor = Predictor(weights_dir=tmp_path)
 
     game = _game(home_fpi=20.0, away_fpi=0.0)
@@ -100,6 +100,19 @@ def test_recommend_for_game_uses_trained_model_when_available(tmp_path):
 
     spread_result = next(r for r in results if r.bet_type == "spread")
     assert "trained model" in spread_result.reasoning
+
+
+def test_recommend_for_game_uses_cold_start_for_untrained_league(tmp_path):
+    model = {"bias": 0.0, "weights": {"fpi_diff": 1.0}}
+    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
+    predictor = Predictor(weights_dir=tmp_path)
+    game = _game(home_fpi=20.0, away_fpi=0.0)
+    game.league = "college-football"
+
+    results = recommend_for_game(game, predictor, threshold=0.0)
+
+    spread_result = next(r for r in results if r.bet_type == "spread")
+    assert "season-stat/FPI estimate" in spread_result.reasoning
 
 
 def test_rank_games_sorts_by_probability_desc(tmp_path):

@@ -29,7 +29,7 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
         game.odds.home_spread_odds if game.odds else None,
         game.odds.away_spread_odds if game.odds else None,
     )
-    spread_model_prob = predictor.predict_probability("spread", spread_features)
+    spread_model_prob = predictor.predict_probability("spread", spread_features, league=game.league)
     spread_is_model = spread_model_prob is not None
     if not spread_is_model:
         spread_model_prob = _cold_start_spread_probability(game)

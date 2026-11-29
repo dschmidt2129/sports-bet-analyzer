@@ -1,13 +1,30 @@
 {
-  "bias": 0.1684357452059898,
-  "weights": {
-    "ppg_diff": 0.015784966121210976,
-    "papg_diff": 0.0,
-    "ypp_diff": 0.0,
-    "yppa_diff": 0.0,
-    "turnover_margin_diff": -0.006436614835550623,
-    "win_pct_diff": 0.0,
-    "fpi_diff": 0.008707541051575106,
-    "home_field": 0.15307536376052278
+  "leagues": {
+    "nfl": {
+      "bias": -0.18975010327798594,
+      "weights": {
+        "ppg_diff": 0.02672143675901957,
+        "papg_diff": 0.0,
+        "ypp_diff": 0.0,
+        "yppa_diff": 0.0,
+        "turnover_margin_diff": -0.0042069820631712666,
+        "win_pct_diff": 0.0,
+        "fpi_diff": 0.04705592454565703,
+        "home_field": -0.17245142996279966
+      }
+    },
+    "college-football": {
+      "bias": 0.16327051083159905,
+      "weights": {
+        "ppg_diff": 0.015957030636905126,
+        "papg_diff": 0.0,
+        "ypp_diff": 0.0,
+        "yppa_diff": 0.0,
+        "turnover_margin_diff": 0.0036194374796454606,
+        "win_pct_diff": 0.0,
+        "fpi_diff": 0.030902897776162355,
+        "home_field": 0.14839281192801873
+      }
+    }
   }
-} 
+}

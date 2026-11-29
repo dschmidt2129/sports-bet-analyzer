@@ -135,9 +135,15 @@ Requires completed games in the SQLite history database:
 python tools/train_offline.py --league nfl
 ```
 
-This writes `src/sports_bet_analyzer/model_weights/spread.json`, which
-`predictor.py` picks up automatically. Repeat per league and bet type as data
-accumulates. Training uses snapshots collected by the live service; legacy
+This updates the specified league's bias and feature weights in
+`src/sports_bet_analyzer/model_weights/spread.json`, which `predictor.py` loads.
+Restart a running service after training so its cached weights are refreshed.
+Run the command separately for each league; training one does not overwrite the
+other. Leagues without a trained spread model use the cold-start estimate.
+Existing spread files in the old `bias`/`weights` format
+must be migrated by placing the model under `{"leagues": {"nfl": ...}}` (or
+`"college-football"` as appropriate) before training or inference.
+Training uses snapshots collected by the live service; legacy
 snapshots without verified provenance are ignored.
 Team snapshots record their capture time and are not overwritten by refreshes
 for three days, preserving the first snapshot in that window.

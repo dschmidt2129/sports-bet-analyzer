@@ -21,13 +21,13 @@ def sigmoid(x):
 
 
 class Predictor:
-    """Loads one JSON weight file per bet type: {"bias": float, "weights": {feature: weight}}."""
+    """Loads JSON models per bet type; spread models are keyed by league."""
 
     def __init__(self, weights_dir=DEFAULT_WEIGHTS_DIR):
         self.weights_dir = Path(weights_dir)
         self._cache = {}
 
-    def _weights_for(self, bet_type):
+    def _weights_for(self, bet_type, league=None):
         if bet_type not in self._cache:
             path = self.weights_dir / f"{bet_type}.json"
             if path.is_file():
@@ -36,14 +36,24 @@ class Predictor:
             else:
                 self._cache[bet_type] = None
                 log.info("No trained weights found for bet_type=%s at %s", bet_type, path)
-        return self._cache[bet_type]
+        model = self._cache[bet_type]
+        if bet_type == "spread" and model is not None:
+            if not isinstance(model, dict) or not isinstance(model.get("leagues"), dict):
+                raise ValueError("Spread weights must contain a 'leagues' mapping; migrate the legacy model first.")
+            if not league:
+                log.warning("Cannot select spread weights without a league")
+                return None
+            model = model["leagues"].get(league)
+            if model is None:
+                log.info("No trained spread weights found for league=%s", league)
+        return model
 
-    def has_weights(self, bet_type):
-        return self._weights_for(bet_type) is not None
+    def has_weights(self, bet_type, league=None):
+        return self._weights_for(bet_type, league) is not None
 
-    def predict_probability(self, bet_type, features):
+    def predict_probability(self, bet_type, features, league=None):
         """Returns probability in [0, 1], or None if no trained weights are available yet."""
-        model = self._weights_for(bet_type)
+        model = self._weights_for(bet_type, league)
         if model is None:
             return None
 

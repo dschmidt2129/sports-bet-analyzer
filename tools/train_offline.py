@@ -113,8 +113,15 @@ def main():
 
     WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = WEIGHTS_DIR / "spread.json"
-    out_path.write_text(json.dumps(model, indent=2), encoding="utf-8")
-    log.info("Wrote %s trained on %d game(s).", out_path, len(y))
+    if out_path.exists():
+        models = json.loads(out_path.read_text(encoding="utf-8"))
+        if not isinstance(models, dict) or not isinstance(models.get("leagues"), dict):
+            raise ValueError("Spread weights must contain a 'leagues' mapping; migrate the legacy model first.")
+    else:
+        models = {"leagues": {}}
+    models["leagues"][args.league] = model
+    out_path.write_text(json.dumps(models, indent=2), encoding="utf-8")
+    log.info("Wrote %s model for league=%s trained on %d game(s).", out_path, args.league, len(y))
 
 
 if __name__ == "__main__":
