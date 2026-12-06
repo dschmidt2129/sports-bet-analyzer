@@ -1,0 +1,23 @@
+# graphify exclusions (gitignore syntax). Applied on top of .gitignore,
+# which already keeps node_modules/, dist/, build/, *.db and .env out.
+
+# graphify's own output
+graphify-out/
+
+# Claude Code agent config and notes, not project code
+.claude/
+CLAUDE.md
+
+# Capacitor-generated Android project: Gradle scripts (unparseable by the
+# extractor), template JUnit tests, MainActivity stub, and 26 splash/launcher
+# PNGs that would each cost a vision agent.
+frontend/android/
+
+# Frontend tooling config: tsconfig compilerOptions produced isolated communities
+frontend/tsconfig*.json
+frontend/package-lock.json
+frontend/src/vite-env.d.ts
+frontend/index.html
+
+# Trained model weights: numeric data, not structure
+src/sports_bet_analyzer/model_weights/

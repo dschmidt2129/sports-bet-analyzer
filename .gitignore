@@ -32,3 +32,8 @@ frontend/android/app/google-services.json
 Thumbs.db
 *.log
 *.iml
+
+# graphify knowledge-graph output (graph, report, cache, cost tracker)
+graphify-out/
+
+CLAUDE.md
