@@ -13,6 +13,11 @@ load_dotenv()
 BASE = "https://api.sportsgameodds.com/v2"
 DEFAULT_TIMEOUT = 10
 _TEAM_ENTITIES = {"all", "home", "away"}
+# Yes/no player markets read as over/under at an implied line. "Anytime touchdown" is
+# touchdowns-<player>-game-yn-yes/no, i.e. over/under 0.5. Other yes/no stats are left out
+# because their threshold is not stated.
+YES_NO_LINES = {"touchdowns": 0.5}
+_YES_NO_SIDES = {"yes": "over", "no": "under"}
 
 
 class SportsGameOddsClient:
@@ -79,10 +84,16 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
         team_ids = {
             side: ((event.get("teams") or {}).get(side) or {}).get("teamID") for side in ("home", "away")
         }
+        status = event.get("status") if isinstance(event.get("status"), dict) else {}
+        starts_at = status.get("startsAt") if isinstance(status.get("startsAt"), str) else None
         for odd_id, market in odds.items():
-            if not isinstance(market, dict) or market.get("betTypeID") != "ou":
+            if not isinstance(market, dict):
+                continue
+            yes_no_line = YES_NO_LINES.get(market.get("statID")) if market.get("betTypeID") == "yn" else None
+            if market.get("betTypeID") != "ou" and yes_no_line is None:
                 continue
             side_id = str(market.get("sideID", "")).lower()
+            side_id = _YES_NO_SIDES.get(side_id, side_id) if yes_no_line is not None else side_id
             player_id = market.get("playerID") or market.get("statEntityID")
             if side_id not in {"over", "under"} or not player_id or player_id in _TEAM_ENTITIES:
                 continue
@@ -102,6 +113,8 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
                 if not isinstance(bookmaker_quote, dict) or not bookmaker_quote.get("available", True):
                     continue
                 line = _number(bookmaker_quote.get("overUnder", market.get("bookOverUnder")))
+                if yes_no_line is not None and line is None:
+                    line = yes_no_line
                 price = _american_odds(bookmaker_quote.get("odds"))
                 if line is None or price is None:
                     continue
@@ -122,12 +135,17 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
                         "line": line,
                         "odds": price,
                         "fair_odds": _american_odds(market.get("fairOdds")),
+                        # The line fairOdds is priced at; it may differ from this book's line.
+                        "fair_line": (
+                            yes_no_line if yes_no_line is not None else _number(market.get("fairOverUnder"))
+                        ),
                         "season_avg": _number(player.get("seasonAvg")),
                         "last3_avg": _number(player.get("last3Avg")),
                         "opponent_defense_ypp_allowed": _number(
                             player.get("opponentDefenseYardsPerPlayAllowed")
                         ),
                         "actual_value": _number(market.get("score")),
+                        "starts_at": starts_at,
                         "captured_at": captured_at,
                     }
                 )

@@ -1,7 +1,10 @@
+from collections import Counter
+
 import pytest
 
 from sports_bet_analyzer.models import PredictionResult
 from sports_bet_analyzer.parlay import (
+    MAX_LEG_REUSE,
     american_to_decimal,
     build_parlays,
     decimal_to_american,
@@ -125,12 +128,46 @@ def test_build_parlays_skips_contradictory_legs_and_respects_size_and_limit():
         leg_from_recommendation(
             rec(f"g{i}", "total", "Over 40.5", 0.9 - i * 0.01, -110, home=f"Home Team {i}", away=f"Away Team {i}")
         )
-        for i in range(6)
+        for i in range(8)
     ]
     parlays = build_parlays(many, leg_count=3, limit=4)
     assert len(parlays) == 4
     assert all(len(p.legs) == 3 for p in parlays)
-    assert parlays == sorted(parlays, key=lambda p: p.probability, reverse=True)
+    assert parlays == sorted(parlays, key=lambda p: p.expected_value, reverse=True)
+
+
+def test_build_parlays_limits_how_often_a_leg_repeats():
+    many = [
+        leg_from_recommendation(
+            rec(f"g{i}", "total", "Over 40.5", 0.9 - i * 0.01, -110, home=f"Home Team {i}", away=f"Away Team {i}")
+        )
+        for i in range(8)
+    ]
+    parlays = build_parlays(many, leg_count=3, limit=5)
+    uses = Counter(leg.leg_id for parlay in parlays for leg in parlay.legs)
+    assert max(uses.values()) <= MAX_LEG_REUSE
+
+
+def test_build_parlays_prefers_value_over_heavy_favorites():
+    def total(game_id, probability, odds):
+        return leg_from_recommendation(
+            rec(game_id, "total", "Over 40.5", probability, odds, home=f"Home {game_id}", away=f"Away {game_id}")
+        )
+
+    favorite = total("fav", 0.78, -400)
+    legs = [favorite, total("v1", 0.62, 110), total("v2", 0.64, -105)]
+
+    best = build_parlays(legs, leg_count=2, limit=1)[0]
+
+    assert favorite not in best.legs
+
+
+def test_leg_from_prop_labels_partial_game_periods():
+    quarter = leg_from_prop({**prop("kelce", "receiving_yards", "under", 0.7), "period_id": "1q"})
+    full_game = leg_from_prop({**prop("kelce", "receiving_yards", "under", 0.7), "period_id": "game"})
+
+    assert quarter.description.endswith("(1Q)")
+    assert "(" not in full_game.description
 
 
 def test_build_parlays_rejects_invalid_leg_count():

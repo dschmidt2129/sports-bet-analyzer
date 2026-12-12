@@ -1,6 +1,15 @@
+import math
 from datetime import datetime, timedelta, timezone
 
-from sports_bet_analyzer.player_prop_service import PlayerPropService
+import pytest
+
+from sports_bet_analyzer import player_prop_service
+from sports_bet_analyzer.player_prop_service import (
+    PlayerPropService,
+    consensus_over_probabilities,
+    market_over_probabilities,
+)
+from sports_bet_analyzer.player_stats import ladder_over_probability
 
 
 def _starts_in(days):
@@ -93,47 +102,211 @@ def test_service_rejects_unknown_league():
     else:
         raise AssertionError("Expected unsupported league to be rejected")
 
-class FakePredictor:
-    def predict_probability(self, bet_type, features):
-        return 0.5 + features["season_edge"]
+class MarketOnlyPredictor:
+    def has_weights(self, bet_type, league=None):
+        return False
+
+    def predict_probability(self, bet_type, features, league=None):
+        raise AssertionError("The model must not run without weights")
 
 
-def _quote(odd_id, side, season_avg, odds=-110, book="draftkings"):
+class StatModelPredictor:
+    """A 'trained' model that fully trusts the stat model: p = sigmoid(market_logit + stat_edge)."""
+
+    def has_weights(self, bet_type, league=None):
+        return True
+
+    def predict_probability(self, bet_type, features, league=None):
+        return 1 / (1 + math.exp(-(features["market_logit"] + features["stat_edge"])))
+
+
+class FakeStatsProvider:
+    def index(self, league):
+        return object()
+
+
+def _quote(odd_id, side, odds=-110, book="draftkings", player="p", line=100.0, period="game", **extra):
     return {
-        "event_id": "e1", "league": "nfl", "odd_id": odd_id, "player_id": "p", "player_name": "P",
-        "team_id": None, "stat_id": "rushing_yards", "period_id": "game", "side_id": side,
-        "bookmaker_id": book, "line": 100.0, "odds": odds, "fair_odds": None,
-        "season_avg": season_avg, "last3_avg": season_avg, "opponent_defense_ypp_allowed": None,
-        "actual_value": None, "captured_at": "t",
+        "event_id": "e1", "league": "nfl", "odd_id": odd_id, "player_id": player, "player_name": player,
+        "team_id": None, "opponent_team_id": None, "stat_id": "rushing_yards", "period_id": period,
+        "side_id": side, "bookmaker_id": book, "line": line, "odds": odds, "fair_odds": None,
+        "actual_value": None, "captured_at": "t", **extra,
     }
 
 
-def test_ranked_player_props_orders_and_dedupes():
-    service = PlayerPropService(client=FakeClient([]), history=FakeHistory(), predictor=FakePredictor())
-    quotes = [_quote(f"o{i}", "over", 100 + i) for i in range(9)]
-    quotes.append(_quote("o8", "over", 108, odds=-105, book="fanduel"))
+def _pair(name, over_odds=-110, under_odds=-110, **kwargs):
+    """Both sides of one market at one book, so a no-vig price can be computed."""
+    kwargs.setdefault("player", name)
+    return [
+        _quote(name, "over", odds=over_odds, **kwargs),
+        _quote(f"{name}-under", "under", odds=under_odds, **kwargs),
+    ]
+
+
+def _service(quotes, monkeypatch=None, stat_over=None):
+    """A service over cached quotes; with stat_over ({player: P(over)}) the trained-model path is on."""
+    if stat_over is None:
+        service = PlayerPropService(client=FakeClient([]), history=FakeHistory(), predictor=MarketOnlyPredictor())
+    else:
+        def fake_inputs(index, player_name, team_id, opponent_team_id, stat_id, line, before):
+            if player_name not in stat_over:
+                return None
+            return {"season_avg": 1.0, "last3_avg": 1.0, "opponent_factor": 0.0,
+                    "stat_over_probability": stat_over[player_name]}
+
+        monkeypatch.setattr(player_prop_service, "prop_inputs", fake_inputs)
+        service = PlayerPropService(
+            client=FakeClient([]), history=FakeHistory(), predictor=StatModelPredictor(),
+            stats_provider=FakeStatsProvider(),
+        )
     service._cache["nfl"] = (float("inf"), quotes)
+    return service
 
-    top = service.ranked_player_props("nfl")
 
-    assert len(top) == 9
-    assert [q["odd_id"] for q in top] == [f"o{i}" for i in range(8, -1, -1)]
-    assert top[0]["bookmaker_id"] == "fanduel"
-    assert top[0]["probability"] > top[-1]["probability"]
+def test_without_a_model_props_use_the_book_price_and_keep_the_best_value_book():
+    quotes = _pair("a") + _pair("a", over_odds=105, under_odds=-125, book="fanduel")
+
+    ranked = _service(quotes).ranked_player_props("nfl")
+
+    over = next(q for q in ranked if q["side_id"] == "over")
+    assert len(ranked) == 2
+    assert over["bookmaker_id"] == "fanduel"  # better expected value than DraftKings' -110
+    assert over["probability"] == pytest.approx(over["market_probability"])
+    assert over["market_probability"] == pytest.approx(0.4675, abs=0.001)
+
+
+def test_trained_model_orders_props_and_prices_unders_as_the_complement(monkeypatch):
+    quotes = [q for i in range(9) for q in _pair(f"o{i}")]
+    stat_over = {f"o{i}": 0.51 + i * 0.01 for i in range(9)}
+
+    top = _service(quotes, monkeypatch, stat_over).ranked_player_props("nfl")
+
+    assert len(top) == 18
+    assert [q["odd_id"] for q in top[:9]] == [f"o{i}" for i in range(8, -1, -1)]
+    assert top[0]["probability"] == pytest.approx(0.59)
+    under = next(q for q in top if q["odd_id"] == "o8-under")
+    assert under["probability"] == pytest.approx(0.41)
+
+
+def test_trained_model_falls_back_to_the_market_without_player_history(monkeypatch):
+    ranked = _service(_pair("rookie"), monkeypatch, stat_over={}).ranked_player_props("nfl")
+
+    assert all(q["probability"] == pytest.approx(0.5) for q in ranked)
+
+
+def test_trained_model_is_not_applied_to_partial_game_props(monkeypatch):
+    quotes = _pair("q1", period="1q")
+
+    ranked = _service(quotes, monkeypatch, {"q1": 0.6}).ranked_player_props("nfl", periods=None)
+
+    assert all(q["probability"] == pytest.approx(0.5) for q in ranked)
 
 
 def test_ranked_player_props_can_require_a_bookmaker():
-    service = PlayerPropService(client=FakeClient([]), history=FakeHistory(), predictor=FakePredictor())
-    quotes = [
-        _quote("market-dk", "over", 101, book="draftkings"),
-        _quote("market-fd", "over", 110, book="fanduel"),
-    ]
-    service._cache["nfl"] = (float("inf"), quotes)
+    quotes = _pair("market-dk", book="draftkings") + _pair("market-fd", book="fanduel")
 
-    ranked = service.ranked_player_props("nfl", bookmaker_id="draftkings")
+    ranked = _service(quotes).ranked_player_props("nfl", bookmaker_id="draftkings")
 
-    assert [quote["odd_id"] for quote in ranked] == ["market-dk"]
-    assert ranked[0]["bookmaker_id"] == "draftkings"
+    assert {quote["odd_id"] for quote in ranked} == {"market-dk", "market-dk-under"}
+    assert all(quote["bookmaker_id"] == "draftkings" for quote in ranked)
+
+
+def test_ranked_player_props_drops_one_sided_markets():
+    # The real case: only an over is offered, so SportsGameOdds' fair price (-2842) is meaningless.
+    quote = _quote("td-over", "over", odds=25000, line=1.5, fair_odds=-2842)
+
+    assert _service([quote]).ranked_player_props("nfl") == []
+
+
+def test_ranked_player_props_uses_fair_odds_only_at_the_same_line():
+    mismatched = _pair("td", over_odds=500, under_odds=-800, line=1.5, fair_odds=-2842, fair_line=0.5)
+    ranked = _service(mismatched).ranked_player_props("nfl")
+    over = next(q for q in ranked if q["side_id"] == "over")
+    assert over["probability"] == pytest.approx(over["market_probability"])
+    assert over["probability"] == pytest.approx(0.158, abs=0.001)
+
+    matched = _pair("td", over_odds=500, under_odds=-800, line=1.5, fair_odds=550, fair_line=1.5)
+    over = next(q for q in _service(matched).ranked_player_props("nfl") if q["side_id"] == "over")
+    assert over["probability"] == pytest.approx(100 / 650)
+
+
+def test_ranked_player_props_drops_estimates_far_from_the_market(monkeypatch):
+    # The model says 0.80 on the over, but the book's no-vig price is 0.50.
+    ranked = _service(_pair("far"), monkeypatch, {"far": 0.8}).ranked_player_props("nfl")
+
+    assert ranked == []
+
+
+def test_ranked_player_props_defaults_to_full_game_periods():
+    quotes = _pair("q1", period="1q")
+
+    assert _service(quotes).ranked_player_props("nfl") == []
+    assert len(_service(quotes).ranked_player_props("nfl", periods=None)) == 2
+
+
+def test_one_sided_lines_are_priced_from_the_players_two_sided_line():
+    def td(side, odds, line, book="draftkings"):
+        return {**_quote(f"td-{line}-{side}", side, odds=odds, line=line, book=book, player="star"),
+                "stat_id": "touchdowns"}
+
+    anytime_over = (150 / 250) / (150 / 250 + 100 / 220)  # -150 / +120 two-sided
+    quotes = [td("over", -150, 0.5), td("under", 120, 0.5), td("over", 400, 1.5)]
+
+    markets = market_over_probabilities(quotes)
+    over, derived = markets[("e1", "star", "touchdowns", "game", 1.5)]
+    assert derived is True
+    assert over == pytest.approx(ladder_over_probability("touchdowns", 0.5, anytime_over, 1.5))
+    assert markets[("e1", "star", "touchdowns", "game", 0.5)] == (pytest.approx(anytime_over), False)
+
+    ranked = _service(quotes).ranked_player_props("nfl")
+    two_plus = next(q for q in ranked if q["line"] == 1.5)
+    assert two_plus["market_derived"] is True
+    assert two_plus["probability"] == pytest.approx(over)
+
+
+def test_yes_only_touchdown_props_use_a_plausible_fair_price_and_price_two_plus_from_it():
+    def td(line, odds, fair_odds, fair_line):
+        return {**_quote(f"td-{line}", "over", odds=odds, line=line, player="star", fair_odds=fair_odds,
+                         fair_line=fair_line), "stat_id": "touchdowns"}
+
+    anytime = td(0.5, 135, 149, 0.5)  # books post "yes" only; fair price removes the margin
+    two_plus = td(1.5, 1200, -2842, 1.5)  # nonsense fair price, far from the book's +1200
+
+    markets = market_over_probabilities([anytime, two_plus])
+
+    anytime_over, anytime_derived = markets[("e1", "star", "touchdowns", "game", 0.5)]
+    assert anytime_derived is True
+    assert anytime_over == pytest.approx(100 / 249)
+    two_plus_over, _ = markets[("e1", "star", "touchdowns", "game", 1.5)]
+    assert two_plus_over == pytest.approx(ladder_over_probability("touchdowns", 0.5, 100 / 249, 1.5))
+
+    ranked = {q["line"]: q for q in _service([anytime, two_plus]).ranked_player_props("nfl")}
+    assert ranked[1.5]["probability"] == pytest.approx(two_plus_over)  # -2842 is never used
+    assert ranked[0.5]["probability"] == pytest.approx(100 / 249)
+
+
+def test_a_one_sided_book_uses_other_books_consensus_at_the_same_line():
+    quotes = _pair("p", book="fanduel") + [_quote("p", "over", odds=-105, player="p")]
+
+    ranked = _service(quotes).ranked_player_props("nfl", bookmaker_id="draftkings")
+
+    assert len(ranked) == 1
+    assert ranked[0]["market_probability"] == pytest.approx(0.5)
+    assert ranked[0]["market_derived"] is False
+
+
+def test_consensus_over_probability_averages_books_at_the_same_line():
+    quotes = (
+        _pair("p", over_odds=-110, under_odds=-110)
+        + _pair("p", over_odds=-130, under_odds=110, book="fanduel")
+        + _pair("p", over_odds=-200, under_odds=150, book="caesars", line=90.5)
+    )
+
+    consensus = consensus_over_probabilities(quotes)
+
+    fanduel_over = (130 / 230) / (130 / 230 + 100 / 210)
+    assert consensus[("e1", "p", "rushing_yards", "game", 100.0)] == pytest.approx((0.5 + fanduel_over) / 2)
+    assert ("e1", "p", "rushing_yards", "game", 90.5) in consensus
 
 
 def test_current_week_window_runs_wednesday_to_wednesday():

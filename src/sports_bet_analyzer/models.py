@@ -52,6 +52,7 @@ class Game:
     home_score: Optional[int] = None
     away_score: Optional[int] = None
     props: list = field(default_factory=list)
+    neutral_site: bool = False
 
 
 @dataclass

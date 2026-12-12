@@ -17,6 +17,7 @@ from sports_bet_analyzer.parlay import (
     leg_from_recommendation,
 )
 from sports_bet_analyzer.player_prop_service import PlayerPropService
+from sports_bet_analyzer.player_stats import PlayerStatsProvider
 from sports_bet_analyzer.recommendation_service import RecommendationService
 
 League = Literal["all", "nfl", "college-football"]
@@ -114,7 +115,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 recommendation_service = RecommendationService()
-player_prop_service = PlayerPropService(history=recommendation_service.history)
+player_prop_service = PlayerPropService(
+    history=recommendation_service.history,
+    stats_provider=PlayerStatsProvider(recommendation_service.client, recommendation_service.history),
+)
 
 
 @app.get("/api/health")

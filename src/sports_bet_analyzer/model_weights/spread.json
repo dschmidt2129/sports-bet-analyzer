@@ -1,29 +1,69 @@
 {
   "leagues": {
     "nfl": {
-      "bias": -0.18975010327798594,
+      "bias": -0.0020999042577038124,
       "weights": {
-        "ppg_diff": 0.02672143675901957,
-        "papg_diff": 0.0,
-        "ypp_diff": 0.0,
-        "yppa_diff": 0.0,
-        "turnover_margin_diff": -0.0042069820631712666,
-        "win_pct_diff": 0.0,
-        "fpi_diff": 0.04705592454565703,
-        "home_field": -0.17245142996279966
+        "ppg_diff": -8.670848427785577e-06,
+        "papg_diff": 7.002417856208843e-05,
+        "ypp_diff": 0.00016681955671803665,
+        "yppa_diff": 0.00020445845723269601,
+        "turnover_margin_diff": 0.00011425933872617399,
+        "win_pct_diff": 0.0015983709334370896,
+        "fpi_diff": 0.00014936996673751572,
+        "home_field": 0.0018303039078022033
+      },
+      "offset": "market_logit",
+      "metrics": {
+        "l2": 100.0,
+        "train_samples": 116,
+        "test_samples": 41,
+        "test_samples_with_prices": 41,
+        "test_from": "2026-11-22T18:00:00+00:00",
+        "market": {
+          "log_loss": 0.688717566709134,
+          "brier": 0.2477860129867337
+        },
+        "cold_start": {
+          "log_loss": 0.7176870231869853,
+          "brier": 0.2621622745391153
+        },
+        "model": {
+          "log_loss": 0.6886820731438207,
+          "brier": 0.24776827375908378
+        }
       }
     },
     "college-football": {
-      "bias": 0.16327051083159905,
+      "bias": -0.000421201917094366,
       "weights": {
-        "ppg_diff": 0.015957030636905126,
-        "papg_diff": 0.0,
-        "ypp_diff": 0.0,
-        "yppa_diff": 0.0,
-        "turnover_margin_diff": 0.0036194374796454606,
-        "win_pct_diff": 0.0,
-        "fpi_diff": 0.030902897776162355,
-        "home_field": 0.14839281192801873
+        "ppg_diff": -1.6310464431974363e-05,
+        "papg_diff": -2.8497160824980237e-05,
+        "ypp_diff": -0.000136078519990766,
+        "yppa_diff": -3.3764551056189636e-05,
+        "turnover_margin_diff": -2.789454200924256e-05,
+        "win_pct_diff": -0.00015523076383897085,
+        "fpi_diff": -5.913470168830128e-06,
+        "home_field": 0.0006846468250048589
+      },
+      "offset": "market_logit",
+      "metrics": {
+        "l2": 100.0,
+        "train_samples": 464,
+        "test_samples": 201,
+        "test_samples_with_prices": 201,
+        "test_from": "2026-11-14T00:00:00+00:00",
+        "market": {
+          "log_loss": 0.6927868240527365,
+          "brier": 0.24981989646083916
+        },
+        "cold_start": {
+          "log_loss": 0.6966712387710527,
+          "brier": 0.2517345262979515
+        },
+        "model": {
+          "log_loss": 0.6927728989004466,
+          "brier": 0.24981293432728682
+        }
       }
     }
   }

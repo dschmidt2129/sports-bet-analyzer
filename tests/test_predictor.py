@@ -49,6 +49,30 @@ def test_legacy_spread_model_requires_migration(tmp_path):
         Predictor(weights_dir=tmp_path).predict_probability("spread", {}, league="nfl")
 
 
+def test_offset_model_adds_the_offset_feature_with_a_fixed_coefficient(tmp_path):
+    model = {"bias": 0.1, "offset": "market_logit", "weights": {"market_logit": 0.2, "stat_edge": 0.5}}
+    (tmp_path / "player_prop.json").write_text(json.dumps(model), encoding="utf-8")
+    predictor = Predictor(weights_dir=tmp_path)
+
+    prob = predictor.predict_probability("player_prop", {"market_logit": 1.0, "stat_edge": 0.4})
+
+    assert prob == pytest.approx(sigmoid(0.1 + 1.0 + 0.2 * 1.0 + 0.5 * 0.4))
+    assert predictor.predict_probability("player_prop", {"stat_edge": 0.4}) is None
+
+
+def test_uses_offset_reports_market_based_models_per_league(tmp_path):
+    spread = {"leagues": {
+        "nfl": {"bias": 0.0, "offset": "market_logit", "weights": {}},
+        "college-football": {"bias": 0.0, "weights": {}},
+    }}
+    (tmp_path / "spread.json").write_text(json.dumps(spread), encoding="utf-8")
+    predictor = Predictor(weights_dir=tmp_path)
+
+    assert predictor.uses_offset("spread", league="nfl")
+    assert not predictor.uses_offset("spread", league="college-football")
+    assert not predictor.uses_offset("total")
+
+
 def test_non_spread_model_remains_league_independent(tmp_path):
     (tmp_path / "moneyline.json").write_text(json.dumps({"bias": 1, "weights": {}}), encoding="utf-8")
     predictor = Predictor(weights_dir=tmp_path)

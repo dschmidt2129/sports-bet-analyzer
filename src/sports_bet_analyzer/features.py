@@ -2,6 +2,7 @@
 
 Returns plain dicts (no numpy/pandas) so this module works unmodified on Android.
 """
+import math
 
 SPREAD_FEATURES = (
     "ppg_diff",
@@ -22,13 +23,18 @@ TOTAL_FEATURES = (
 )
 
 PLAYER_PROP_BET_TYPE = "player_prop"
+# The prop model predicts P(over) as a correction to the market:
+#   logit(p) = market_logit + bias + w . features
+# so with all weights at zero it reproduces the market's no-vig price exactly.
+PLAYER_PROP_OFFSET = "market_logit"
+# Spread models trained on top of the market add the logit of its no-vig P(home covers).
+SPREAD_OFFSET = "market_logit"
 PLAYER_PROP_FEATURES = (
-    "season_edge",
-    "recent_edge",
-    "trend_edge",
-    "opponent_defense",
-    "market_prob",
-    "is_over",
+    "market_logit",
+    "stat_edge",
+    "trend",
+    "opponent_factor",
+    "derived_market",
 )
 
 
@@ -38,25 +44,42 @@ def american_to_probability(odds):
     return 100.0 / (odds + 100.0) if odds > 0 else -odds / (-odds + 100.0)
 
 
-def player_prop_hit_features(quote):
-    """Features for P(the quoted side hits); None when player averages or a line are missing."""
-    line, season, last3 = quote.get("line"), quote.get("season_avg"), quote.get("last3_avg")
-    if not line or season is None or last3 is None:
+def logit(probability):
+    p = min(max(probability, 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
+
+
+def _clip(value, limit):
+    return max(-limit, min(limit, value))
+
+
+def player_prop_hit_features(row):
+    """Features for P(over); None without a market price, a stat-model probability, or player averages.
+
+    row needs market_over_probability (no-vig), stat_over_probability (player_stats.prop_inputs),
+    season_avg, last3_avg and optionally opponent_factor and market_derived (True when the market
+    price was derived from another line because only one side was quoted).
+    """
+    market, stat = row.get("market_over_probability"), row.get("stat_over_probability")
+    season, last3 = row.get("season_avg"), row.get("last3_avg")
+    if market is None or stat is None or season is None or last3 is None:
         return None
-    side = 1.0 if quote.get("side_id") == "over" else -1.0
-    market_prob = american_to_probability(quote.get("odds"))
+    market_logit = logit(market)
     return {
-        "season_edge": side * (season - line) / line,
-        "recent_edge": side * (last3 - line) / line,
-        "trend_edge": side * (last3 - season) / line,
-        "opponent_defense": side * (quote.get("opponent_defense_ypp_allowed") or 0.0),
-        "market_prob": market_prob if market_prob is not None else 0.5,
-        "is_over": 1.0 if side > 0 else 0.0,
+        "market_logit": market_logit,
+        "stat_edge": _clip(logit(stat) - market_logit, 3.0),
+        "trend": _clip((last3 - season) / (abs(season) + 1.0), 2.0),
+        "opponent_factor": _clip(row.get("opponent_factor") or 0.0, 1.0),
+        "derived_market": 1.0 if row.get("market_derived") else 0.0,
     }
 
 
-def team_differential_features(home, away):
-    """Home-minus-away feature vector used for spread/moneyline models."""
+def team_differential_features(home, away, neutral_site=False):
+    """Home-minus-away feature vector used for spread/moneyline models.
+
+    home_field is 0 at neutral sites so it varies across games; a constant would only
+    duplicate the model's bias.
+    """
     return {
         "ppg_diff": home.points_per_game - away.points_per_game,
         "papg_diff": away.points_allowed_per_game - home.points_allowed_per_game,
@@ -65,7 +88,7 @@ def team_differential_features(home, away):
         "turnover_margin_diff": home.turnover_margin - away.turnover_margin,
         "win_pct_diff": home.win_pct - away.win_pct,
         "fpi_diff": (home.fpi or 0.0) - (away.fpi or 0.0),
-        "home_field": 1.0,
+        "home_field": 0.0 if neutral_site else 1.0,
     }
 
 

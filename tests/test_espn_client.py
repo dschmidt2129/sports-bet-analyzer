@@ -9,6 +9,7 @@ from sports_bet_analyzer.espn_client import (
     parse_games_from_scoreboard,
     parse_odds_from_competition,
     parse_teams,
+    record_win_pct,
 )
 from sports_bet_analyzer.models import Game, TeamStats
 
@@ -113,6 +114,40 @@ def test_flatten_team_statistics_finds_nested_stat_entries():
     assert flat["avgPointsFor"] == 27.5
     assert flat["PPG"] == 27.5
     assert flat["avgPointsAgainst"] == 19.0
+
+
+def test_team_statistics_fill_rates_allowed_stats_and_win_pct_from_espn_names():
+    def stat(name, value):
+        return {"name": name, "value": value}
+
+    raw = {
+        "team": {"recordSummary": "8-4"},
+        "results": {
+            "stats": {"categories": [{"stats": [
+                stat("totalPointsPerGame", 27.0), stat("totalYards", 4200.0),
+                stat("totalOffensivePlays", 700.0), stat("turnOverDifferential", 6.0),
+            ]}]},
+            "opponent": [{"stats": [
+                stat("totalPointsPerGame", 18.5), stat("totalYards", 3900.0), stat("totalOffensivePlays", 750.0),
+            ]}],
+        },
+    }
+
+    team = apply_team_season_stats(TeamStats(team_id="1", name="T"), flatten_team_statistics(raw))
+
+    assert team.points_per_game == 27.0
+    assert team.points_allowed_per_game == 18.5
+    assert team.yards_per_play == pytest.approx(6.0)
+    assert team.yards_allowed_per_play == pytest.approx(5.2)
+    assert team.turnover_margin == 6.0
+    assert team.win_pct == pytest.approx(8 / 12)
+
+
+def test_record_win_pct_counts_ties_as_half():
+    assert record_win_pct("7-4-1") == pytest.approx(7.5 / 12)
+    assert record_win_pct("0-0") is None
+    assert record_win_pct(None) is None
+    assert record_win_pct("n/a") is None
 
 
 def test_apply_team_season_stats_uses_first_matching_alias():

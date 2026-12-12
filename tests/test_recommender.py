@@ -1,5 +1,8 @@
 import json
+import math
 from unittest.mock import Mock
+
+import pytest
 
 from sports_bet_analyzer.models import Game, OddsLine, TeamStats
 from sports_bet_analyzer.predictor import Predictor
@@ -100,6 +103,44 @@ def test_recommend_for_game_uses_trained_model_when_available(tmp_path):
 
     spread_result = next(r for r in results if r.bet_type == "spread")
     assert "trained model" in spread_result.reasoning
+
+
+def _market_model(tmp_path, weights, bias=0.0):
+    model = {"bias": bias, "weights": weights, "offset": "market_logit"}
+    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
+    return Predictor(weights_dir=tmp_path)
+
+
+def test_market_based_spread_model_adjusts_the_no_vig_price_without_reblending(tmp_path):
+    predictor = _market_model(tmp_path, {"fpi_diff": 0.1})
+    game = _game(home_fpi=20.0, away_fpi=0.0)  # spread odds -110 / -105
+
+    results = recommend_for_game(game, predictor, threshold=0.0)
+
+    market = (110 / 210) / (110 / 210 + 105 / 205)
+    expected = 1 / (1 + math.exp(-(math.log(market / (1 - market)) + 0.1 * 20.0)))
+    spread_result = next(r for r in results if r.bet_type == "spread")
+    assert spread_result.probability == pytest.approx(expected)
+    assert "adjusting the market price" in spread_result.reasoning
+
+
+def test_fully_shrunk_market_based_model_matches_the_market_and_makes_no_pick(tmp_path):
+    predictor = _market_model(tmp_path, {"fpi_diff": 0.0})
+    game = _game(home_fpi=20.0, away_fpi=0.0)
+
+    results = recommend_for_game(game, predictor, threshold=0.0)
+
+    assert "spread" not in {r.bet_type for r in results}  # no edge over the market
+
+
+def test_market_based_model_without_spread_prices_makes_no_spread_pick(tmp_path):
+    predictor = _market_model(tmp_path, {"fpi_diff": 1.0})
+    game = _game(home_fpi=20.0, away_fpi=0.0)
+    game.odds.home_spread_odds = None
+
+    results = recommend_for_game(game, predictor, threshold=0.0)
+
+    assert "spread" not in {r.bet_type for r in results}
 
 
 def test_recommend_for_game_uses_cold_start_for_untrained_league(tmp_path):

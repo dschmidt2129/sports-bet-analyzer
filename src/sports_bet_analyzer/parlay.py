@@ -3,6 +3,10 @@
 Legs from different games are treated as independent. Legs from the same game are
 priced with a Gaussian copula whose pairwise correlations are conservative
 heuristics (not fitted to history), and contradictory same-game legs are excluded.
+
+Parlays are ranked by expected value rather than raw probability, so heavily juiced
+or mispriced legs do not crowd out fairly priced ones, and no leg may appear in more
+than MAX_LEG_REUSE of the returned parlays.
 """
 import itertools
 import math
@@ -16,6 +20,7 @@ MIN_LEGS = 2
 MAX_LEGS = 4
 MAX_POOL = 10
 MIN_PROP_PROBABILITY = 0.60
+MAX_LEG_REUSE = 2
 COPULA_SAMPLES = 10_000
 COPULA_SEED = 20240
 
@@ -108,11 +113,13 @@ def leg_from_prop(quote):
     opponent = normalize_team(quote.get("opponent_team_id"))
     side = quote.get("side_id")
     stat = str(quote.get("stat_id", "")).replace("_", " ")
+    period = quote.get("period_id") or "game"
+    period_label = "" if period == "game" else f" ({period.upper()})"
     return ParlayLeg(
         leg_id=f"prop:{quote['event_id']}:{quote['odd_id']}",
         source="prop",
         kind="prop",
-        description=f"{quote['player_name']} {str(side).title()} {quote['line']} {stat}",
+        description=f"{quote['player_name']} {str(side).title()} {quote['line']} {stat}{period_label}",
         matchup=f"{quote.get('team_id') or ''} vs {quote.get('opponent_team_id') or ''}".strip(),
         probability=probability,
         odds=int(odds),
@@ -228,12 +235,31 @@ def _allowed(legs):
     return not any(same_game(a, b) for a, b in itertools.combinations(legs, 2))
 
 
-def build_parlays(legs, leg_count=3, limit=5):
-    """Return the highest-probability valid parlays of exactly leg_count legs."""
+def leg_expected_value(leg):
+    return leg.probability * american_to_decimal(leg.odds) - 1
+
+
+def _limit_leg_reuse(parlays, limit, max_reuse):
+    chosen, uses = [], {}
+    for parlay in parlays:
+        if len(chosen) == limit:
+            break
+        if any(uses.get(leg.leg_id, 0) >= max_reuse for leg in parlay.legs):
+            continue
+        chosen.append(parlay)
+        for leg in parlay.legs:
+            uses[leg.leg_id] = uses.get(leg.leg_id, 0) + 1
+    return chosen
+
+
+def build_parlays(legs, leg_count=3, limit=5, max_leg_reuse=MAX_LEG_REUSE):
+    """Return the highest expected-value valid parlays of exactly leg_count legs."""
     if not MIN_LEGS <= leg_count <= MAX_LEGS:
         raise ValueError(f"leg_count must be between {MIN_LEGS} and {MAX_LEGS}")
     unique = {leg.leg_id: leg for leg in legs}
-    pool = sorted(unique.values(), key=lambda leg: leg.probability, reverse=True)[:MAX_POOL]
+    pool = sorted(
+        unique.values(), key=lambda leg: (leg_expected_value(leg), leg.probability), reverse=True
+    )[:MAX_POOL]
 
     cache = {}
     parlays = []
@@ -263,5 +289,5 @@ def build_parlays(legs, leg_count=3, limit=5):
                 notes=notes,
             )
         )
-    parlays.sort(key=lambda p: p.probability, reverse=True)
-    return parlays[:limit]
+    parlays.sort(key=lambda p: (p.expected_value, p.probability), reverse=True)
+    return _limit_leg_reuse(parlays, limit, max_leg_reuse)

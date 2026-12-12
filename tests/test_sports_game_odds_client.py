@@ -85,3 +85,30 @@ def test_parser_flattens_player_quotes_and_ignores_team_markets():
     assert props[0]["odds"] == -110
     assert props[0]["fair_odds"] == -105
     assert props[0]["captured_at"] == "2026-10-16T12:00:00+00:00"
+
+
+def test_parser_reads_anytime_touchdowns_as_over_half_a_touchdown():
+    def market(stat, side, books):
+        return {"statID": stat, "playerID": "p1", "periodID": "game", "betTypeID": "yn", "sideID": side,
+                "fairOdds": "+149", "byBookmaker": books}
+
+    events = [{
+        "eventID": "event-1",
+        "status": {"startsAt": "2026-12-13T18:00:00Z"},
+        "players": {"p1": {"name": "Aaron Jones", "teamID": "MINNESOTA_VIKINGS_NFL"}},
+        "odds": {
+            "touchdowns-p1-game-yn-yes": market("touchdowns", "yes", {"draftkings": {"odds": "+135"}}),
+            "touchdowns-p1-game-yn-no": market("touchdowns", "no", {}),
+            "firstTouchdown-p1-game-yn-yes": market("firstTouchdown", "yes", {"draftkings": {"odds": "+600"}}),
+            "receiving_yards-p1-game-yn-yes": market("receiving_yards", "yes", {"draftkings": {"odds": "-300"}}),
+        },
+    }]
+
+    props = parse_player_prop_quotes(events)
+
+    assert len(props) == 1
+    assert props[0]["side_id"] == "over"
+    assert props[0]["line"] == 0.5
+    assert props[0]["fair_line"] == 0.5
+    assert props[0]["odds"] == 135
+    assert props[0]["starts_at"] == "2026-12-13T18:00:00Z"

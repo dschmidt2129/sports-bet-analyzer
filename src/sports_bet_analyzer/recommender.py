@@ -3,6 +3,10 @@
 Cold-start fallback (no trained weights yet, e.g. start of season) derives a
 probability directly from the FPI differential already fetched from ESPN, so
 the app has something useful to show before enough in-season history exists.
+
+A spread model trained on top of the market (an "offset" model) already starts
+from the market's no-vig price, so its probability is used as is; other
+estimates are blended with the market.
 """
 import logging
 
@@ -24,16 +28,24 @@ TOTAL_LOGISTIC_SCALE = {"nfl": 8.0, "college-football": 10.0}
 def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
     results = []
 
-    spread_features = feat.team_differential_features(game.home_team, game.away_team)
+    spread_features = feat.team_differential_features(
+        game.home_team, game.away_team, neutral_site=getattr(game, "neutral_site", False)
+    )
     market_spread_prob = _paired_market_probability(
         game.odds.home_spread_odds if game.odds else None,
         game.odds.away_spread_odds if game.odds else None,
     )
-    spread_model_prob = predictor.predict_probability("spread", spread_features, league=game.league)
+    spread_inputs = dict(spread_features)
+    if market_spread_prob is not None:
+        spread_inputs[feat.SPREAD_OFFSET] = feat.logit(market_spread_prob)
+    spread_model_prob = predictor.predict_probability("spread", spread_inputs, league=game.league)
     spread_is_model = spread_model_prob is not None
+    spread_market_based = spread_is_model and predictor.uses_offset("spread", league=game.league)
     if not spread_is_model:
         spread_model_prob = _cold_start_spread_probability(game)
-    spread_prob = _market_blend(spread_model_prob, market_spread_prob)
+    spread_prob = (
+        spread_model_prob if spread_market_based else _market_blend(spread_model_prob, market_spread_prob)
+    )
     if (
         game.odds
         and game.odds.home_spread is not None
@@ -47,6 +59,7 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
                 spread_prob,
                 spread_is_model,
                 _spread_odds(game, spread_prob),
+                market_based=spread_market_based,
             )
         )
 
@@ -152,7 +165,7 @@ def _projected_home_margin(game):
         margin = fpi_margin
     else:
         margin = 0.6 * fpi_margin + 0.4 * stats_margin
-    return margin + HOME_FIELD_POINTS
+    return margin + (0.0 if getattr(game, "neutral_site", False) else HOME_FIELD_POINTS)
 
 
 def _has_scoring_stats(game):
@@ -237,8 +250,13 @@ def _total_odds(game, prob):
     return game.odds.over_odds if prob >= 0.5 else game.odds.under_odds
 
 
-def _build_result(game, bet_type, selection, probability, is_model, odds=None):
-    source = "trained model blended with market" if is_model else "season-stat/FPI estimate blended with market"
+def _build_result(game, bet_type, selection, probability, is_model, odds=None, market_based=False):
+    if market_based:
+        source = "trained model adjusting the market price"
+    elif is_model:
+        source = "trained model blended with market"
+    else:
+        source = "season-stat/FPI estimate blended with market"
     reasoning = (
         f"{game.away_team.name} @ {game.home_team.name} - probability from {source}."
     )

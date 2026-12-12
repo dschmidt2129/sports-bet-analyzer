@@ -51,13 +51,28 @@ class Predictor:
     def has_weights(self, bet_type, league=None):
         return self._weights_for(bet_type, league) is not None
 
+    def uses_offset(self, bet_type, league=None):
+        """True if the model corrects an offset (e.g. the market) rather than scoring from scratch."""
+        model = self._weights_for(bet_type, league)
+        return bool(model and model.get("offset"))
+
     def predict_probability(self, bet_type, features, league=None):
-        """Returns probability in [0, 1], or None if no trained weights are available yet."""
+        """Returns probability in [0, 1], or None if no trained weights are available yet.
+
+        A model with an "offset" names a feature added with a fixed coefficient of 1, so the
+        weights learn a correction to it (e.g. the market's logit) rather than the whole score.
+        """
         model = self._weights_for(bet_type, league)
         if model is None:
             return None
 
         score = model.get("bias", 0.0)
+        offset = model.get("offset")
+        if offset:
+            if features.get(offset) is None:
+                log.debug("Missing offset feature %s for bet_type=%s", offset, bet_type)
+                return None
+            score += features[offset]
         for name, weight in model.get("weights", {}).items():
             score += weight * features.get(name, 0.0)
         probability = sigmoid(score)

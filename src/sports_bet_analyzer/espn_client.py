@@ -26,12 +26,19 @@ _FBS_GROUP = 80
 
 # ESPN's team-statistics response doesn't document exact stat names, so each
 # metric is looked up by trying several known aliases in order.
+# The team-statistics endpoint has no per-play or allowed stats under these names; the
+# "derived:" and "opponent:" entries are added by flatten_team_statistics from season
+# totals, the response's opponent block, and the team's record summary.
 _POINTS_PER_GAME_KEYS = ("avgPointsFor", "pointsPerGame", "totalPointsPerGame")
-_POINTS_ALLOWED_KEYS = ("avgPointsAgainst", "pointsAllowedPerGame", "opponentPointsPerGame")
-_YARDS_PER_PLAY_KEYS = ("yardsPerPlay", "netYardsPerPlay", "totalYardsPerPlay")
-_YARDS_ALLOWED_PER_PLAY_KEYS = ("opponentYardsPerPlay", "yardsPerPlayAllowed", "defensiveYardsPerPlay")
+_POINTS_ALLOWED_KEYS = (
+    "avgPointsAgainst", "pointsAllowedPerGame", "opponentPointsPerGame", "opponent:totalPointsPerGame"
+)
+_YARDS_PER_PLAY_KEYS = ("yardsPerPlay", "netYardsPerPlay", "totalYardsPerPlay", "derived:yardsPerPlay")
+_YARDS_ALLOWED_PER_PLAY_KEYS = (
+    "opponentYardsPerPlay", "yardsPerPlayAllowed", "defensiveYardsPerPlay", "derived:opponentYardsPerPlay"
+)
 _TURNOVER_MARGIN_KEYS = ("turnOverDifferential", "turnoverDifferential", "turnoverMargin")
-_WIN_PCT_KEYS = ("winPercent", "winPct")
+_WIN_PCT_KEYS = ("winPercent", "winPct", "derived:winPct")
 
 
 class ESPNClient:
@@ -125,6 +132,19 @@ class ESPNClient:
         log.info("Started ESPN odds call league=%s event_id=%s", league, event_id)
         return self._get(f"{CORE_BASE}/{league}/events/{event_id}/competitions/{event_id}/odds")
 
+    def game_roster(self, league, event_id, team_id):
+        """Who dressed for one team in one game, with a didNotPlay flag per player."""
+        return self._get(
+            f"{CORE_BASE}/{league}/events/{event_id}/competitions/{event_id}/competitors/{team_id}/roster"
+        )
+
+    def team_roster(self, league, team_id):
+        """The team's current roster with full player names."""
+        return self._get(f"{BASE}/{league}/teams/{team_id}/roster")
+
+    def athlete(self, league, athlete_id):
+        return self._get(f"{CORE_BASE}/{league}/athletes/{athlete_id}")
+
     def fpi(self, league):
         # Undocumented; treated as best-effort cold-start data only.
         log.info("Fetching FPI ratings league=%s", league)
@@ -178,6 +198,7 @@ def _parse_event(event, league):
         completed=bool(completed),
         home_score=int(home_raw["score"]) if home_raw.get("score") not in (None, "") else None,
         away_score=int(away_raw["score"]) if away_raw.get("score") not in (None, "") else None,
+        neutral_site=bool(competition.get("neutralSite", False)),
     )
 
 
@@ -257,11 +278,50 @@ def _safe_int(value):
 
 
 def flatten_team_statistics(raw):
-    """Flattens ESPN's nested stat-category tree into {name/abbreviation: value}."""
+    """Flattens ESPN's nested stat-category tree into {name/abbreviation: value}.
+
+    Opponent stats are added as "opponent:<name>", and per-play rates and win percentage,
+    which the endpoint does not report directly, as "derived:<name>".
+    """
     flat = {}
     _flatten_into(raw, flat)
+    results = raw.get("results") if isinstance(raw, dict) else None
+    opponent = {}
+    if isinstance(results, dict):
+        _flatten_into(results.get("opponent"), opponent)
+    flat.update({f"opponent:{key}": value for key, value in opponent.items()})
+
+    for target, source in (("derived:yardsPerPlay", flat), ("derived:opponentYardsPerPlay", opponent)):
+        rate = _ratio(source.get("totalYards"), source.get("totalOffensivePlays"))
+        if rate is not None:
+            flat[target] = rate
+    team = raw.get("team") if isinstance(raw, dict) else None
+    win_pct = record_win_pct(team.get("recordSummary") if isinstance(team, dict) else None)
+    if win_pct is not None:
+        flat["derived:winPct"] = win_pct
     log.debug("Flattened %d team statistic(s)", len(flat))
     return flat
+
+
+def _ratio(numerator, denominator):
+    try:
+        numerator, denominator = float(numerator), float(denominator)
+    except (TypeError, ValueError):
+        return None
+    return numerator / denominator if denominator else None
+
+
+def record_win_pct(summary):
+    """Win percentage from a record like "8-4" or "7-4-1" (ties count as half a win)."""
+    if not isinstance(summary, str):
+        return None
+    parts = summary.strip().split("-")
+    try:
+        wins, losses, ties = (int(p) for p in (parts + ["0"])[:3])
+    except ValueError:
+        return None
+    games = wins + losses + ties
+    return (wins + 0.5 * ties) / games if games else None
 
 
 def _flatten_into(node, flat):
