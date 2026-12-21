@@ -27,6 +27,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from train_offline import WEIGHTS_DIR, beats_market, evaluate, train_logistic_regression
+
 from sports_bet_analyzer import features as feat
 from sports_bet_analyzer.espn_client import ESPNClient
 from sports_bet_analyzer.parlay import normalize_team
@@ -39,7 +41,6 @@ from sports_bet_analyzer.player_stats import (
     sync_box_scores,
 )
 from sports_bet_analyzer.storage import HistoryStore
-from train_offline import WEIGHTS_DIR, beats_market, evaluate, train_logistic_regression
 
 log = logging.getLogger(__name__)
 

@@ -9,9 +9,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-import train_player_props as trainer  # noqa: E402
-from sports_bet_analyzer import features as feat  # noqa: E402
-from sports_bet_analyzer.player_stats import PlayerStatsIndex  # noqa: E402
+import train_player_props as trainer
+
+from sports_bet_analyzer import features as feat
+from sports_bet_analyzer.player_stats import PlayerStatsIndex
 
 KC, BUF = "KANSAS_CITY_CHIEFS_NFL", "BUFFALO_BILLS_NFL"
 KICKOFF = datetime(2026, 10, 10, 17, tzinfo=timezone.utc)

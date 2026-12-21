@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-import capture_props  # noqa: E402
+import capture_props
 
 NOW = datetime(2026, 12, 13, 17, 30, tzinfo=timezone.utc)
 

@@ -6,7 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 from sports_bet_analyzer import features as feat
 from sports_bet_analyzer.parlay import american_to_decimal
-from sports_bet_analyzer.player_stats import ladder_over_probability, parse_time, prop_inputs
+from sports_bet_analyzer.player_stats import (
+    ladder_over_probability,
+    parse_time,
+    prop_inputs,
+)
 from sports_bet_analyzer.predictor import Predictor
 from sports_bet_analyzer.sports_game_odds_client import (
     SportsGameOddsClient,

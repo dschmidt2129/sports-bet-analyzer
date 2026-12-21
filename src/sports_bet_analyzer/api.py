@@ -2,7 +2,7 @@
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -128,7 +128,7 @@ def health():
 
 @app.get("/api/recommendations", response_model=RecommendationsResponse)
 def get_recommendations(
-    league: League = Query(default="all"),
+    league: Annotated[League, Query()] = "all",
 ):
     selected_leagues = LEAGUES if league == "all" else (league,)
     recommendations: list[PredictionResult] = recommendation_service.load_recommendations(
@@ -155,8 +155,8 @@ def get_recommendations(
 
 @app.get("/api/parlays", response_model=ParlaysResponse)
 def get_parlays(
-    league: League = Query(default="all"),
-    limit: int = Query(default=5, ge=1, le=10),
+    league: Annotated[League, Query()] = "all",
+    limit: Annotated[int, Query(ge=1, le=10)] = 5,
 ):
     selected_leagues = LEAGUES if league == "all" else (league,)
     candidates = [
@@ -212,7 +212,7 @@ def _parlay_response(parlay):
 
 
 @app.get("/api/player-props", response_model=PlayerPropsResponse)
-def get_player_props(league: Literal["nfl", "college-football"] = Query(default="nfl")):
+def get_player_props(league: Annotated[Literal["nfl", "college-football"], Query()] = "nfl"):
     quotes = player_prop_service.ranked_player_props(league)
     return PlayerPropsResponse(
         league=league,

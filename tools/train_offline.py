@@ -38,12 +38,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from sports_bet_analyzer import features as feat
 from sports_bet_analyzer.espn_client import ESPNClient, parse_odds_from_core
 from sports_bet_analyzer.models import TeamStats
+from sports_bet_analyzer.player_stats import parse_time, season_start, sync_box_scores
 from sports_bet_analyzer.recommender import (
     MARKET_WEIGHT,
     _cold_start_spread_probability,
     _paired_market_probability,
 )
-from sports_bet_analyzer.player_stats import parse_time, season_start, sync_box_scores
 from sports_bet_analyzer.storage import HistoryStore
 
 log = logging.getLogger(__name__)
@@ -142,7 +142,7 @@ def sync_closing_odds(espn, store, league):
     for game_id in pending:
         try:
             odds = parse_odds_from_core(espn.odds(league, game_id))
-        except Exception:  # noqa: BLE001 - one bad response should not stop the sync; retried next run
+        except Exception:
             log.warning("Closing odds unavailable for game_id=%s; will retry", game_id, exc_info=True)
             continue
         store.save_closing_odds(game_id, odds)
@@ -446,8 +446,8 @@ def main():
     model = fit_spread(X, y, l2, market)
     model["metrics"] = {
         "l2": l2,
-        "train_samples": int(len(train)),
-        "test_samples": int(len(test)),
+        "train_samples": len(train),
+        "test_samples": len(test),
         "test_samples_with_prices": int(np.sum(~np.isnan(quoted[test]))),
         "test_from": kickoffs[test[0]].isoformat(),
         "market": market_metrics,
@@ -464,7 +464,10 @@ def _load_spread_models(path):
         return {"leagues": {}}
     models = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(models, dict) or not isinstance(models.get("leagues"), dict):
-        raise ValueError("Spread weights must contain a 'leagues' mapping; migrate the legacy model first.")
+        # A malformed weights file is bad data, not a caller passing the wrong type.
+        raise ValueError(  # noqa: TRY004
+            "Spread weights must contain a 'leagues' mapping; migrate the legacy model first."
+        )
     return models
 
 

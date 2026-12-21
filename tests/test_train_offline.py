@@ -150,7 +150,8 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
                                "awayTeamOdds": {"spreadOdds": -108.0}}]}
 
     class Store:
-        saved = {}
+        def __init__(self):
+            self.saved = {}
 
         def games_missing_closing_odds(self, league):
             return ["g1", "none", "bad"]

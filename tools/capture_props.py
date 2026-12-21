@@ -28,10 +28,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from sports_bet_analyzer.espn_client import ESPNClient, parse_games_from_scoreboard  # noqa: E402
-from sports_bet_analyzer.player_prop_service import LEAGUE_IDS, PlayerPropService  # noqa: E402
-from sports_bet_analyzer.player_stats import parse_time  # noqa: E402
-from sports_bet_analyzer.storage import HistoryStore  # noqa: E402
+from sports_bet_analyzer.espn_client import (
+    ESPNClient,
+    parse_games_from_scoreboard,
+)
+from sports_bet_analyzer.player_prop_service import (
+    LEAGUE_IDS,
+    PlayerPropService,
+)
+from sports_bet_analyzer.player_stats import parse_time
+from sports_bet_analyzer.storage import HistoryStore
 
 log = logging.getLogger("capture_props")
 

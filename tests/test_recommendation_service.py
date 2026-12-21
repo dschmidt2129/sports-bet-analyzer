@@ -35,7 +35,6 @@ class CountingClient(FailedScoreboardClient):
 
     def scoreboard(self, league):
         self.scoreboard_calls += 1
-        return None
 
 
 def test_failed_recommendation_loads_are_not_cached():

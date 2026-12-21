@@ -14,7 +14,6 @@ import random
 import re
 from dataclasses import dataclass, field
 from statistics import NormalDist
-from typing import Optional
 
 MIN_LEGS = 2
 MAX_LEGS = 4
@@ -38,11 +37,11 @@ class ParlayLeg:
     probability: float
     odds: int
     teams: frozenset
-    picked_team: Optional[str] = None
+    picked_team: str | None = None
     direction: int = 0  # +1 over, -1 under
-    player_id: Optional[str] = None
-    stat_id: Optional[str] = None
-    team: Optional[str] = None
+    player_id: str | None = None
+    stat_id: str | None = None
+    team: str | None = None
 
 
 @dataclass
