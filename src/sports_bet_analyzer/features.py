@@ -2,6 +2,7 @@
 
 Returns plain dicts (no numpy/pandas) so this module works unmodified on Android.
 """
+
 import math
 
 SPREAD_FEATURES = (

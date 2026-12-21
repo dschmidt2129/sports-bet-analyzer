@@ -8,7 +8,9 @@ import pytest
 from tools import train_offline
 
 
-def _synthetic_spread(signal_in_test, days=40, per_day=8, seed=3, cold_start=None, market=None):
+def _synthetic_spread(
+    signal_in_test, days=40, per_day=8, seed=3, cold_start=None, market=None
+):
     """ppg_diff predicts covering in the training period; in the test period it holds or reverses.
 
     cold_start: None (no estimate), "truth" (the real cover probability) or "overconfident"
@@ -29,36 +31,64 @@ def _synthetic_spread(signal_in_test, days=40, per_day=8, seed=3, cold_start=Non
             labels.append(float(rng.random() < truth))
             kickoffs.append(start + timedelta(days=day))
             estimates.append(
-                np.nan if cold_start is None
-                else truth if cold_start == "truth"
+                np.nan
+                if cold_start is None
+                else truth
+                if cold_start == "truth"
                 else 1 / (1 + np.exp(-5 * x[0]))
             )
             prices.append(np.nan if market is None else truth)
-    return train_offline.SpreadDataset(np.array(rows), np.array(labels), kickoffs, np.array(estimates), np.array(prices))
+    return train_offline.SpreadDataset(
+        np.array(rows),
+        np.array(labels),
+        kickoffs,
+        np.array(estimates),
+        np.array(prices),
+    )
 
 
-def _run(monkeypatch, tmp_path, league, signal_in_test, extra_args=(), cold_start=None, market=None):
+def _run(
+    monkeypatch,
+    tmp_path,
+    league,
+    signal_in_test,
+    extra_args=(),
+    cold_start=None,
+    market=None,
+):
     monkeypatch.setattr(train_offline, "WEIGHTS_DIR", tmp_path)
     monkeypatch.setattr(train_offline, "HistoryStore", lambda db: None)
     monkeypatch.setattr(
-        train_offline, "build_spread_dataset",
-        lambda store, lg: _synthetic_spread(signal_in_test, cold_start=cold_start, market=market),
+        train_offline,
+        "build_spread_dataset",
+        lambda store, lg: _synthetic_spread(
+            signal_in_test, cold_start=cold_start, market=market
+        ),
     )
-    monkeypatch.setattr(sys, "argv", ["train_offline.py", "--league", league, "--no-sync", *extra_args])
+    monkeypatch.setattr(
+        sys, "argv", ["train_offline.py", "--league", league, "--no-sync", *extra_args]
+    )
     train_offline.main()
     return json.loads((tmp_path / "spread.json").read_text(encoding="utf-8"))
 
 
-def test_training_writes_a_league_that_beats_the_market_when_there_is_no_cold_start(tmp_path, monkeypatch):
+def test_training_writes_a_league_that_beats_the_market_when_there_is_no_cold_start(
+    tmp_path, monkeypatch
+):
     nfl_model = {"bias": 1.0, "weights": {"ppg_diff": 0.1}}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8"
+    )
 
     models = _run(monkeypatch, tmp_path, "college-football", signal_in_test=True)
 
     assert models["leagues"]["nfl"] == nfl_model  # other leagues untouched
     college = models["leagues"]["college-football"]
     assert college["weights"]["ppg_diff"] > 0.5
-    assert college["metrics"]["model"]["log_loss"] < college["metrics"]["market"]["log_loss"]
+    assert (
+        college["metrics"]["model"]["log_loss"]
+        < college["metrics"]["market"]["log_loss"]
+    )
     assert college["metrics"]["market"]["log_loss"] == pytest.approx(np.log(2))
     # Without a cold-start estimate the app makes no spread pick, so the baseline is the market.
     assert college["metrics"]["cold_start"] == college["metrics"]["market"]
@@ -66,10 +96,17 @@ def test_training_writes_a_league_that_beats_the_market_when_there_is_no_cold_st
     assert college["metrics"]["test_samples_with_prices"] == 0
 
 
-def test_a_model_that_loses_to_the_market_is_kept_when_cold_start_is_worse(tmp_path, monkeypatch):
+def test_a_model_that_loses_to_the_market_is_kept_when_cold_start_is_worse(
+    tmp_path, monkeypatch
+):
     # A fixed penalty keeps the model only mildly wrong once the signal reverses.
     models = _run(
-        monkeypatch, tmp_path, "nfl", signal_in_test=False, cold_start="overconfident", extra_args=("--l2", "1")
+        monkeypatch,
+        tmp_path,
+        "nfl",
+        signal_in_test=False,
+        cold_start="overconfident",
+        extra_args=("--l2", "1"),
     )
 
     metrics = models["leagues"]["nfl"]["metrics"]
@@ -79,9 +116,13 @@ def test_a_model_that_loses_to_the_market_is_kept_when_cold_start_is_worse(tmp_p
 
 def test_a_model_that_loses_to_cold_start_is_removed(tmp_path, monkeypatch):
     nfl_model = {"bias": 1.0, "weights": {"ppg_diff": 0.1}}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8"
+    )
 
-    models = _run(monkeypatch, tmp_path, "nfl", signal_in_test=False, cold_start="truth")
+    models = _run(
+        monkeypatch, tmp_path, "nfl", signal_in_test=False, cold_start="truth"
+    )
 
     assert models == {"leagues": {}}
 
@@ -89,19 +130,30 @@ def test_a_model_that_loses_to_cold_start_is_removed(tmp_path, monkeypatch):
 def test_as_recommended_blends_like_the_recommender():
     blended = train_offline.as_recommended([0.9, np.nan, 0.2], [0.5, 0.55, 0.6])
 
-    assert blended == pytest.approx([0.6 * 0.5 + 0.4 * 0.9, 0.55, 0.6 * 0.6 + 0.4 * 0.2])
+    assert blended == pytest.approx(
+        [0.6 * 0.5 + 0.4 * 0.9, 0.55, 0.6 * 0.6 + 0.4 * 0.2]
+    )
 
 
 def test_quoted_spread_prices_set_the_market_baseline():
     X, y, _, cold_start, prices = _synthetic_spread(signal_in_test=True, market="truth")
-    flat = {"bias": 0.0, "weights": {name: 0.0 for name in train_offline.feat.SPREAD_FEATURES}}
+    flat = {
+        "bias": 0.0,
+        "weights": {name: 0.0 for name in train_offline.feat.SPREAD_FEATURES},
+    }
 
     scores = train_offline.held_out_metrics(flat, X, y, cold_start, prices)
-    on_market = train_offline.held_out_metrics({**flat, "offset": "market_logit"}, X, y, cold_start, prices)
+    on_market = train_offline.held_out_metrics(
+        {**flat, "offset": "market_logit"}, X, y, cold_start, prices
+    )
 
     assert scores["market"] == train_offline.evaluate(prices, y)
-    assert scores["market"]["log_loss"] < np.log(2) - 0.05  # prices that know the truth beat a coin flip
-    assert scores["cold_start"] == scores["market"]  # no cold-start estimate: the app shows the market
+    assert (
+        scores["market"]["log_loss"] < np.log(2) - 0.05
+    )  # prices that know the truth beat a coin flip
+    assert (
+        scores["cold_start"] == scores["market"]
+    )  # no cold-start estimate: the app shows the market
     # A flat model without an offset dilutes the market; one trained on top of it returns the market.
     assert scores["model"]["log_loss"] > scores["market"]["log_loss"]
     assert on_market["model"]["log_loss"] == pytest.approx(scores["market"]["log_loss"])
@@ -128,14 +180,21 @@ def test_fully_shrunk_spread_model_returns_the_market_price():
 
     model = train_offline.fit_spread(X, y, 100.0, market)
 
-    assert train_offline.spread_probability(model, X, market) == pytest.approx(market, abs=0.01)
+    assert train_offline.spread_probability(model, X, market) == pytest.approx(
+        market, abs=0.01
+    )
 
 
 def test_market_cover_probability_removes_the_vig():
     assert train_offline.market_cover_probability(
         {"home_spread_odds": -120, "away_spread_odds": 100}
     ) == pytest.approx((120 / 220) / (120 / 220 + 0.5))
-    assert train_offline.market_cover_probability({"home_spread_odds": -110, "away_spread_odds": None}) is None
+    assert (
+        train_offline.market_cover_probability(
+            {"home_spread_odds": -110, "away_spread_odds": None}
+        )
+        is None
+    )
     assert list(train_offline.with_default_market([np.nan, 0.53])) == [0.5, 0.53]
 
 
@@ -146,8 +205,15 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
                 raise RuntimeError("timeout")
             if game_id == "none":
                 return {"items": []}
-            return {"items": [{"spread": -2.5, "homeTeamOdds": {"spreadOdds": -112.0},
-                               "awayTeamOdds": {"spreadOdds": -108.0}}]}
+            return {
+                "items": [
+                    {
+                        "spread": -2.5,
+                        "homeTeamOdds": {"spreadOdds": -112.0},
+                        "awayTeamOdds": {"spreadOdds": -108.0},
+                    }
+                ]
+            }
 
     class Store:
         def __init__(self):
@@ -162,16 +228,22 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
     store = Store()
     assert train_offline.sync_closing_odds(Espn(), store, "nfl") == 1
     assert store.saved["g1"].home_spread == -2.5
-    assert (store.saved["g1"].home_spread_odds, store.saved["g1"].away_spread_odds) == (-112, -108)
+    assert (store.saved["g1"].home_spread_odds, store.saved["g1"].away_spread_odds) == (
+        -112,
+        -108,
+    )
     assert store.saved["none"] is None  # fetched, nothing there: not fetched again
     assert "bad" not in store.saved  # retried on the next run
 
 
-def test_a_league_that_loses_to_the_market_without_cold_start_is_removed(tmp_path, monkeypatch):
+def test_a_league_that_loses_to_the_market_without_cold_start_is_removed(
+    tmp_path, monkeypatch
+):
     nfl_model = {"bias": 1.0, "weights": {"ppg_diff": 0.1}}
     college_model = {"bias": -1.0, "weights": {"ppg_diff": -0.1}}
     (tmp_path / "spread.json").write_text(
-        json.dumps({"leagues": {"nfl": nfl_model, "college-football": college_model}}), encoding="utf-8"
+        json.dumps({"leagues": {"nfl": nfl_model, "college-football": college_model}}),
+        encoding="utf-8",
     )
 
     models = _run(monkeypatch, tmp_path, "nfl", signal_in_test=False)
@@ -181,9 +253,17 @@ def test_a_league_that_loses_to_the_market_without_cold_start_is_removed(tmp_pat
 
 def test_training_is_skipped_without_enough_held_out_games(tmp_path, monkeypatch):
     nfl_model = {"bias": 1.0, "weights": {"ppg_diff": 0.1}}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": nfl_model}}), encoding="utf-8"
+    )
 
-    models = _run(monkeypatch, tmp_path, "nfl", signal_in_test=True, extra_args=("--min-test-samples", "81"))
+    models = _run(
+        monkeypatch,
+        tmp_path,
+        "nfl",
+        signal_in_test=True,
+        extra_args=("--min-test-samples", "81"),
+    )
 
     assert models == {"leagues": {"nfl": nfl_model}}
 
@@ -198,13 +278,48 @@ def test_time_split_indices_holds_out_the_latest_game_days():
     assert max(kickoffs[i] for i in train) < min(kickoffs[i] for i in test)
 
 
-def _game(game_id, date, home, away, home_score, away_score, spread=-3.0, boxed=True, neutral=0):
-    box = {"home_yards": 400.0, "home_plays": 60.0, "home_turnovers": 1.0,
-           "away_yards": 300.0, "away_plays": 60.0, "away_turnovers": 2.0} if boxed else {
-           "home_yards": None, "home_plays": None, "home_turnovers": None,
-           "away_yards": None, "away_plays": None, "away_turnovers": None}
-    return {"game_id": game_id, "date": date, "week": 1, "home_team_id": home, "away_team_id": away,
-            "home_score": home_score, "away_score": away_score, "home_spread": spread, "neutral_site": neutral, **box}
+def _game(
+    game_id,
+    date,
+    home,
+    away,
+    home_score,
+    away_score,
+    spread=-3.0,
+    boxed=True,
+    neutral=0,
+):
+    box = (
+        {
+            "home_yards": 400.0,
+            "home_plays": 60.0,
+            "home_turnovers": 1.0,
+            "away_yards": 300.0,
+            "away_plays": 60.0,
+            "away_turnovers": 2.0,
+        }
+        if boxed
+        else {
+            "home_yards": None,
+            "home_plays": None,
+            "home_turnovers": None,
+            "away_yards": None,
+            "away_plays": None,
+            "away_turnovers": None,
+        }
+    )
+    return {
+        "game_id": game_id,
+        "date": date,
+        "week": 1,
+        "home_team_id": home,
+        "away_team_id": away,
+        "home_score": home_score,
+        "away_score": away_score,
+        "home_spread": spread,
+        "neutral_site": neutral,
+        **box,
+    }
 
 
 def test_team_stats_as_of_only_uses_earlier_games_and_espn_definitions():
@@ -220,12 +335,19 @@ def test_team_stats_as_of_only_uses_earlier_games_and_espn_definitions():
 
     assert team.points_per_game == pytest.approx(25.5)
     assert team.points_allowed_per_game == pytest.approx(20.5)
-    assert team.yards_per_play == pytest.approx((400 + 300) / 120)  # home in g1, away in g2
+    assert team.yards_per_play == pytest.approx(
+        (400 + 300) / 120
+    )  # home in g1, away in g2
     assert team.yards_allowed_per_play == pytest.approx((300 + 400) / 120)
     assert team.turnover_margin == pytest.approx((2 - 1) + (1 - 2))
     assert team.win_pct == pytest.approx(0.75)
     assert team.fpi == 4.0
-    assert train_offline.team_stats_as_of(histories["A"], "A", datetime(2026, 9, 12, tzinfo=timezone.utc)) is None
+    assert (
+        train_offline.team_stats_as_of(
+            histories["A"], "A", datetime(2026, 9, 12, tzinfo=timezone.utc)
+        )
+        is None
+    )
 
 
 def test_spread_dataset_has_varying_features_and_neutral_sites():
@@ -236,13 +358,17 @@ def test_spread_dataset_has_varying_features_and_neutral_sites():
                 _game("g2", "2026-09-17T00:20Z", "B", "A", 24, 17),
                 _game("g3", "2026-09-24T00:20Z", "A", "B", 27, 20, neutral=1),
                 _game("g4", "2026-10-01T00:20Z", "B", "A", 10, 13),
-                _game("g5", "2026-10-08T00:20Z", "A", "B", 23, 20),  # push: A won by 3 laying 3
+                _game(
+                    "g5", "2026-10-08T00:20Z", "A", "B", 23, 20
+                ),  # push: A won by 3 laying 3
             ]
 
         def team_stat_snapshot(self, league, team_id, week, source=None):
             return None
 
-    X, y, kickoffs, cold_start, market = train_offline.build_spread_dataset(Store(), "nfl")
+    X, y, kickoffs, cold_start, market = train_offline.build_spread_dataset(
+        Store(), "nfl"
+    )
 
     assert X.shape == (2, len(train_offline.feat.SPREAD_FEATURES))
     home_field = list(train_offline.feat.SPREAD_FEATURES).index("home_field")
@@ -250,11 +376,15 @@ def test_spread_dataset_has_varying_features_and_neutral_sites():
     papg = list(train_offline.feat.SPREAD_FEATURES).index("papg_diff")
     assert X[0, papg] != 0.0
     assert list(y) == [1.0, 0.0]  # A won by 7 laying 3; B lost by 3 laying 3
-    assert kickoffs == sorted(kickoffs) and len(kickoffs) == 2  # the push (g5) is left out
+    assert (
+        kickoffs == sorted(kickoffs) and len(kickoffs) == 2
+    )  # the push (g5) is left out
     assert np.all(np.isnan(market))  # no stored prices
     # Recommender cold start from as-of season stats (no FPI): projected margin plus the spread, over 7.
     # g3: A projects +1.5 at a neutral site laying 3. g4: B projects -3.33 + 1.5 home field laying 3.
-    assert cold_start == pytest.approx([1 / (1 + np.exp(1.5 / 7)), 1 / (1 + np.exp((29 / 6) / 7))])
+    assert cold_start == pytest.approx(
+        [1 / (1 + np.exp(1.5 / 7)), 1 / (1 + np.exp((29 / 6) / 7))]
+    )
 
 
 def test_training_does_not_overwrite_legacy_model(tmp_path, monkeypatch):
@@ -263,9 +393,21 @@ def test_training_does_not_overwrite_legacy_model(tmp_path, monkeypatch):
     path.write_text(legacy, encoding="utf-8")
     monkeypatch.setattr(train_offline, "WEIGHTS_DIR", tmp_path)
     monkeypatch.setattr(train_offline, "HistoryStore", lambda db: None)
-    monkeypatch.setattr(train_offline, "build_spread_dataset", lambda store, league: (np.zeros((1, 1)), np.ones(1), [], np.zeros(1), np.zeros(1)))
+    monkeypatch.setattr(
+        train_offline,
+        "build_spread_dataset",
+        lambda store, league: (
+            np.zeros((1, 1)),
+            np.ones(1),
+            [],
+            np.zeros(1),
+            np.zeros(1),
+        ),
+    )
     monkeypatch.setattr(train_offline, "train_logistic_regression", lambda *args: {})
-    monkeypatch.setattr(sys, "argv", ["train_offline.py", "--min-samples", "1", "--no-sync"])
+    monkeypatch.setattr(
+        sys, "argv", ["train_offline.py", "--min-samples", "1", "--no-sync"]
+    )
 
     with pytest.raises(ValueError, match="migrate"):
         train_offline.main()
@@ -277,7 +419,9 @@ def test_standardized_weights_are_returned_on_the_raw_feature_scale():
     x = rng.normal(20, 5, size=(400, 1))  # points-per-game-like units
     y = (rng.random(400) < 1 / (1 + np.exp(-(x[:, 0] - 20) / 5))).astype(float)
 
-    raw = train_offline.train_logistic_regression(x, y, ["ppg_diff"], l2=0.0, epochs=4000)
+    raw = train_offline.train_logistic_regression(
+        x, y, ["ppg_diff"], l2=0.0, epochs=4000
+    )
     scaled = train_offline.train_logistic_regression(
         x, y, ["ppg_diff"], l2=0.0, epochs=4000, standardize=True
     )
@@ -285,9 +429,12 @@ def test_standardized_weights_are_returned_on_the_raw_feature_scale():
     p_scaled = train_offline.predict(scaled, x, ["ppg_diff"])
     assert scaled["weights"]["ppg_diff"] == pytest.approx(0.2, abs=0.08)
     # Unscaled gradient descent barely moves in 4000 steps; the standardized fit converges.
-    assert train_offline.evaluate(p_scaled, y)["log_loss"] < train_offline.evaluate(
-        train_offline.predict(raw, x, ["ppg_diff"]), y
-    )["log_loss"]
+    assert (
+        train_offline.evaluate(p_scaled, y)["log_loss"]
+        < train_offline.evaluate(train_offline.predict(raw, x, ["ppg_diff"]), y)[
+            "log_loss"
+        ]
+    )
 
 
 def test_strong_l2_shrinks_the_spread_model_to_a_coin_flip():
@@ -332,6 +479,12 @@ def test_l2_is_chosen_from_training_games_only(tmp_path, monkeypatch):
 
 
 def test_fixed_l2_skips_selection(tmp_path, monkeypatch):
-    monkeypatch.setattr(train_offline, "select_spread_l2", lambda *a, **k: pytest.fail("should not select"))
-    models = _run(monkeypatch, tmp_path, "nfl", signal_in_test=True, extra_args=("--l2", "0.05"))
+    monkeypatch.setattr(
+        train_offline,
+        "select_spread_l2",
+        lambda *a, **k: pytest.fail("should not select"),
+    )
+    models = _run(
+        monkeypatch, tmp_path, "nfl", signal_in_test=True, extra_args=("--l2", "0.05")
+    )
     assert models["leagues"]["nfl"]["metrics"]["l2"] == 0.05

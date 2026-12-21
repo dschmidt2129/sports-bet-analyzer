@@ -24,7 +24,10 @@ def _competitor(home_away, team_id, name, score="21"):
 
 def _event(with_odds=True, completed=True):
     competition = {
-        "competitors": [_competitor("home", "1", "Home Team"), _competitor("away", "2", "Away Team")],
+        "competitors": [
+            _competitor("home", "1", "Home Team"),
+            _competitor("away", "2", "Away Team"),
+        ],
         "status": {"type": {"completed": completed}},
     }
     if with_odds:
@@ -39,7 +42,12 @@ def _event(with_odds=True, completed=True):
                 "underOdds": -105,
             }
         ]
-    return {"id": "401", "date": "2026-09-21T17:00Z", "week": {"number": 3}, "competitions": [competition]}
+    return {
+        "id": "401",
+        "date": "2026-09-21T17:00Z",
+        "week": {"number": 3},
+        "competitions": [competition],
+    }
 
 
 def test_parse_games_from_scoreboard_basic():
@@ -100,8 +108,16 @@ def test_flatten_team_statistics_finds_nested_stat_entries():
                     {
                         "name": "scoring",
                         "stats": [
-                            {"name": "avgPointsFor", "abbreviation": "PPG", "value": 27.5},
-                            {"name": "avgPointsAgainst", "abbreviation": "PAPG", "value": 19.0},
+                            {
+                                "name": "avgPointsFor",
+                                "abbreviation": "PPG",
+                                "value": 27.5,
+                            },
+                            {
+                                "name": "avgPointsAgainst",
+                                "abbreviation": "PAPG",
+                                "value": 19.0,
+                            },
                         ],
                     }
                 ]
@@ -123,17 +139,33 @@ def test_team_statistics_fill_rates_allowed_stats_and_win_pct_from_espn_names():
     raw = {
         "team": {"recordSummary": "8-4"},
         "results": {
-            "stats": {"categories": [{"stats": [
-                stat("totalPointsPerGame", 27.0), stat("totalYards", 4200.0),
-                stat("totalOffensivePlays", 700.0), stat("turnOverDifferential", 6.0),
-            ]}]},
-            "opponent": [{"stats": [
-                stat("totalPointsPerGame", 18.5), stat("totalYards", 3900.0), stat("totalOffensivePlays", 750.0),
-            ]}],
+            "stats": {
+                "categories": [
+                    {
+                        "stats": [
+                            stat("totalPointsPerGame", 27.0),
+                            stat("totalYards", 4200.0),
+                            stat("totalOffensivePlays", 700.0),
+                            stat("turnOverDifferential", 6.0),
+                        ]
+                    }
+                ]
+            },
+            "opponent": [
+                {
+                    "stats": [
+                        stat("totalPointsPerGame", 18.5),
+                        stat("totalYards", 3900.0),
+                        stat("totalOffensivePlays", 750.0),
+                    ]
+                }
+            ],
         },
     }
 
-    team = apply_team_season_stats(TeamStats(team_id="1", name="T"), flatten_team_statistics(raw))
+    team = apply_team_season_stats(
+        TeamStats(team_id="1", name="T"), flatten_team_statistics(raw)
+    )
 
     assert team.points_per_game == 27.0
     assert team.points_allowed_per_game == 18.5
@@ -174,10 +206,18 @@ class _FakeClient:
 def test_enrich_games_with_team_stats_caches_per_team():
     home = TeamStats(team_id="1", name="Home")
     away = TeamStats(team_id="2", name="Away")
-    game = Game(game_id="g1", league="nfl", date="2026-09-21", home_team=home, away_team=away)
+    game = Game(
+        game_id="g1", league="nfl", date="2026-09-21", home_team=home, away_team=away
+    )
 
     stats_by_team = {
-        "1": {"results": {"stats": {"categories": [{"stats": [{"name": "avgPointsFor", "value": 30.0}]}]}}},
+        "1": {
+            "results": {
+                "stats": {
+                    "categories": [{"stats": [{"name": "avgPointsFor", "value": 30.0}]}]
+                }
+            }
+        },
     }
     client = _FakeClient(stats_by_team)
 
@@ -193,10 +233,16 @@ def test_enrich_games_with_team_stats_caches_per_team():
 def test_parse_teams_extracts_id_and_name():
     raw = {
         "sports": [
-            {"leagues": [{"teams": [
-                {"team": {"id": "1", "displayName": "Home Team"}},
-                {"team": {"id": "2", "displayName": "Away Team"}},
-            ]}]}
+            {
+                "leagues": [
+                    {
+                        "teams": [
+                            {"team": {"id": "1", "displayName": "Home Team"}},
+                            {"team": {"id": "2", "displayName": "Away Team"}},
+                        ]
+                    }
+                ]
+            }
         ]
     }
 
@@ -222,15 +268,27 @@ class _FakeLeagueClient(_FakeClient):
 def test_fetch_all_league_team_stats_covers_every_team_including_byes():
     teams_raw = {
         "sports": [
-            {"leagues": [{"teams": [
-                {"team": {"id": "1", "displayName": "Team One"}},
-                {"team": {"id": "2", "displayName": "Team Two"}},
-                {"team": {"id": "3", "displayName": "Bye Team"}},
-            ]}]}
+            {
+                "leagues": [
+                    {
+                        "teams": [
+                            {"team": {"id": "1", "displayName": "Team One"}},
+                            {"team": {"id": "2", "displayName": "Team Two"}},
+                            {"team": {"id": "3", "displayName": "Bye Team"}},
+                        ]
+                    }
+                ]
+            }
         ]
     }
     stats_by_team = {
-        "1": {"results": {"stats": {"categories": [{"stats": [{"name": "avgPointsFor", "value": 28.0}]}]}}},
+        "1": {
+            "results": {
+                "stats": {
+                    "categories": [{"stats": [{"name": "avgPointsFor", "value": 28.0}]}]
+                }
+            }
+        },
     }
     client = _FakeLeagueClient(stats_by_team, teams_raw)
 

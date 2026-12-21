@@ -8,6 +8,7 @@ A spread model trained on top of the market (an "offset" model) already starts
 from the market's no-vig price, so its probability is used as is; other
 estimates are blended with the market.
 """
+
 import logging
 
 from sports_bet_analyzer import features as feat
@@ -29,7 +30,9 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
     results = []
 
     spread_features = feat.team_differential_features(
-        game.home_team, game.away_team, neutral_site=getattr(game, "neutral_site", False)
+        game.home_team,
+        game.away_team,
+        neutral_site=getattr(game, "neutral_site", False),
     )
     market_spread_prob = _paired_market_probability(
         game.odds.home_spread_odds if game.odds else None,
@@ -38,13 +41,19 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
     spread_inputs = dict(spread_features)
     if market_spread_prob is not None:
         spread_inputs[feat.SPREAD_OFFSET] = feat.logit(market_spread_prob)
-    spread_model_prob = predictor.predict_probability("spread", spread_inputs, league=game.league)
+    spread_model_prob = predictor.predict_probability(
+        "spread", spread_inputs, league=game.league
+    )
     spread_is_model = spread_model_prob is not None
-    spread_market_based = spread_is_model and predictor.uses_offset("spread", league=game.league)
+    spread_market_based = spread_is_model and predictor.uses_offset(
+        "spread", league=game.league
+    )
     if not spread_is_model:
         spread_model_prob = _cold_start_spread_probability(game)
     spread_prob = (
-        spread_model_prob if spread_market_based else _market_blend(spread_model_prob, market_spread_prob)
+        spread_model_prob
+        if spread_market_based
+        else _market_blend(spread_model_prob, market_spread_prob)
     )
     if (
         game.odds
@@ -88,8 +97,12 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
         )
 
     if game.odds and game.odds.over_under is not None:
-        total_feats = feat.total_features(game.home_team, game.away_team, game.odds.over_under)
-        market_total_prob = _paired_market_probability(game.odds.over_odds, game.odds.under_odds)
+        total_feats = feat.total_features(
+            game.home_team, game.away_team, game.odds.over_under
+        )
+        market_total_prob = _paired_market_probability(
+            game.odds.over_odds, game.odds.under_odds
+        )
         total_model_prob = predictor.predict_probability("total", total_feats)
         total_is_model = total_model_prob is not None
         if not total_is_model:
@@ -109,7 +122,9 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
 
     log.debug(
         "game_id=%s produced %d recommendation(s) meeting threshold=%.2f and market edge",
-        game.game_id, len(results), threshold,
+        game.game_id,
+        len(results),
+        threshold,
     )
     return results
 
@@ -121,7 +136,9 @@ def rank_games(games, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
     for game in games:
         all_results.extend(recommend_for_game(game, predictor, threshold))
     ranked = sorted(all_results, key=lambda r: r.probability, reverse=True)
-    log.info("Found %d high-probability bet(s) across %d game(s)", len(ranked), len(games))
+    log.info(
+        "Found %d high-probability bet(s) across %d game(s)", len(ranked), len(games)
+    )
     return ranked
 
 
@@ -135,10 +152,18 @@ def _cold_start_spread_probability(game):
 
 
 def _cold_start_total_probability(game):
-    if game.odds is None or game.odds.over_under is None or not _has_scoring_stats(game):
+    if (
+        game.odds is None
+        or game.odds.over_under is None
+        or not _has_scoring_stats(game)
+    ):
         return None
-    home_expected = (game.home_team.points_per_game + game.away_team.points_allowed_per_game) / 2
-    away_expected = (game.away_team.points_per_game + game.home_team.points_allowed_per_game) / 2
+    home_expected = (
+        game.home_team.points_per_game + game.away_team.points_allowed_per_game
+    ) / 2
+    away_expected = (
+        game.away_team.points_per_game + game.home_team.points_allowed_per_game
+    ) / 2
     expected_total = home_expected + away_expected
     scale = TOTAL_LOGISTIC_SCALE.get(game.league, TOTAL_LOGISTIC_SCALE["nfl"])
     return sigmoid((expected_total - game.odds.over_under) / scale)
@@ -191,7 +216,9 @@ def _meets_recommendation_bar(probability, market_probability, threshold):
     if probability is None or market_probability is None:
         return False
     selected_probability = max(probability, 1 - probability)
-    selected_market_probability = market_probability if probability >= 0.5 else 1 - market_probability
+    selected_market_probability = (
+        market_probability if probability >= 0.5 else 1 - market_probability
+    )
     return (
         selected_probability >= threshold
         and selected_probability - selected_market_probability >= MIN_MARKET_EDGE
@@ -250,7 +277,9 @@ def _total_odds(game, prob):
     return game.odds.over_odds if prob >= 0.5 else game.odds.under_odds
 
 
-def _build_result(game, bet_type, selection, probability, is_model, odds=None, market_based=False):
+def _build_result(
+    game, bet_type, selection, probability, is_model, odds=None, market_based=False
+):
     if market_based:
         source = "trained model adjusting the market price"
     elif is_model:

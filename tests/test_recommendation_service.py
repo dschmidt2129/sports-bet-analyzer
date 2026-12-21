@@ -40,7 +40,10 @@ class CountingClient(FailedScoreboardClient):
 def test_failed_recommendation_loads_are_not_cached():
     client = CountingClient()
     service = RecommendationService(
-        client=client, predictor=object(), history=RecordingHistory(), cache_ttl_seconds=600
+        client=client,
+        predictor=object(),
+        history=RecordingHistory(),
+        cache_ttl_seconds=600,
     )
 
     service.load_recommendations(["nfl"])
@@ -51,7 +54,10 @@ def test_failed_recommendation_loads_are_not_cached():
 
 def _service_with_loader(results_by_call, failed_by_call):
     service = RecommendationService(
-        client=CountingClient(), predictor=object(), history=RecordingHistory(), cache_ttl_seconds=600
+        client=CountingClient(),
+        predictor=object(),
+        history=RecordingHistory(),
+        cache_ttl_seconds=600,
     )
     calls = []
 

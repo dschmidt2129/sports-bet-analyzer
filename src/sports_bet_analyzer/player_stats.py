@@ -7,6 +7,7 @@ counts, Gamma for yardage-like stats.
 
 Stdlib-only so it runs unmodified in the packaged mobile app.
 """
+
 import logging
 import math
 import re
@@ -39,8 +40,14 @@ STAT_SOURCES = {
     "passing_completions": [("passing", "completions", 1)],
     "passing_attempts": [("passing", "passingAttempts", 1)],
     "passing_interceptions": [("passing", "interceptions", 1)],
-    "rushing+receiving_yards": [("rushing", "rushingYards", 1), ("receiving", "receivingYards", 1)],
-    "passing+rushing_yards": [("passing", "passingYards", 1), ("rushing", "rushingYards", 1)],
+    "rushing+receiving_yards": [
+        ("rushing", "rushingYards", 1),
+        ("receiving", "receivingYards", 1),
+    ],
+    "passing+rushing_yards": [
+        ("passing", "passingYards", 1),
+        ("rushing", "rushingYards", 1),
+    ],
     # Passing touchdowns are not the player's own touchdowns for anytime-TD props.
     "touchdowns": [
         ("rushing", "rushingTouchdowns", 1),
@@ -52,7 +59,10 @@ STAT_SOURCES = {
     "defense_sacks": [("defensive", "sacks", 1)],
     "defense_combinedTackles": [("defensive", "totalTackles", 1)],
     "defense_soloTackles": [("defensive", "soloTackles", 1)],
-    "defense_assistedTackles": [("defensive", "totalTackles", 1), ("defensive", "soloTackles", -1)],
+    "defense_assistedTackles": [
+        ("defensive", "totalTackles", 1),
+        ("defensive", "soloTackles", -1),
+    ],
     "defense_interceptions": [("interceptions", "interceptions", 1)],
     "kicking_totalPoints": [("kicking", "totalKickingPoints", 1)],
     "fieldGoals_made": [("kicking", "fieldGoalsMade", 1)],
@@ -76,7 +86,12 @@ _NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
 def normalize_name(name):
-    text = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    text = (
+        unicodedata.normalize("NFKD", name or "")
+        .encode("ascii", "ignore")
+        .decode()
+        .lower()
+    )
     tokens = re.findall(r"[a-z0-9]+", text.replace("'", "").replace("’", ""))
     if len(tokens) > 2:
         tokens = [t for t in tokens if t not in _NAME_SUFFIXES]
@@ -153,7 +168,9 @@ def parse_box_score(summary):
     game_date = competition.get("date")
     if parse_time(game_date) is None:
         return None
-    team_keys = [normalize_team((t.get("team") or {}).get("displayName")) for t in teams]
+    team_keys = [
+        normalize_team((t.get("team") or {}).get("displayName")) for t in teams
+    ]
     team_rows = _team_rows(competition, summary["boxscore"].get("teams") or [])
 
     athletes = {}
@@ -174,7 +191,9 @@ def parse_box_score(summary):
                         "categories": {},
                     },
                 )
-                entry["categories"][category.get("name")] = _box_values(category.get("keys"), line.get("stats"))
+                entry["categories"][category.get("name")] = _box_values(
+                    category.get("keys"), line.get("stats")
+                )
 
     appearances, stats = [], []
     for athlete_id, entry in athletes.items():
@@ -200,7 +219,8 @@ def parse_box_score(summary):
 def _team_rows(competition, box_teams):
     """Per-team score and offensive totals for one game."""
     competitors = {
-        str((c.get("team") or {}).get("id") or c.get("id")): c for c in competition.get("competitors") or []
+        str((c.get("team") or {}).get("id") or c.get("id")): c
+        for c in competition.get("competitors") or []
     }
     rows = []
     for entry in box_teams:
@@ -208,7 +228,9 @@ def _team_rows(competition, box_teams):
         team_id = str(team.get("id") or "")
         if not team_id:
             continue
-        stats = {s.get("name"): s.get("displayValue") for s in entry.get("statistics") or []}
+        stats = {
+            s.get("name"): s.get("displayValue") for s in entry.get("statistics") or []
+        }
         competitor = competitors.get(team_id, {})
         rows.append(
             {
@@ -217,12 +239,15 @@ def _team_rows(competition, box_teams):
                 "home_away": competitor.get("homeAway") or entry.get("homeAway"),
                 "points": _number(competitor.get("score")),
                 "total_yards": _number(stats.get("totalYards")),
-                "plays": _number(stats.get("totalOffensivePlays")) or _estimated_plays(stats),
+                "plays": _number(stats.get("totalOffensivePlays"))
+                or _estimated_plays(stats),
                 "turnovers": _number(stats.get("turnovers")),
             }
         )
     for row in rows:
-        row["opponent_key"] = next((other["team_key"] for other in rows if other is not row), "")
+        row["opponent_key"] = next(
+            (other["team_key"] for other in rows if other is not row), ""
+        )
     return rows
 
 
@@ -252,13 +277,23 @@ class _RosterNames:
             raw = self.espn_client.team_roster(self.league, team_id)
             groups = raw.get("athletes") if isinstance(raw, dict) else None
             for group in groups if isinstance(groups, list) else []:
-                items = group.get("items") if isinstance(group, dict) and "items" in group else [group]
+                items = (
+                    group.get("items")
+                    if isinstance(group, dict) and "items" in group
+                    else [group]
+                )
                 for item in items:
                     if isinstance(item, dict) and item.get("id"):
-                        self._names[str(item["id"])] = item.get("fullName") or item.get("displayName")
+                        self._names[str(item["id"])] = item.get("fullName") or item.get(
+                            "displayName"
+                        )
         if athlete_id not in self._names:
             raw = self.espn_client.athlete(self.league, athlete_id)
-            self._names[athlete_id] = (raw.get("fullName") or raw.get("displayName")) if isinstance(raw, dict) else None
+            self._names[athlete_id] = (
+                (raw.get("fullName") or raw.get("displayName"))
+                if isinstance(raw, dict)
+                else None
+            )
         return self._names[athlete_id]
 
 
@@ -274,14 +309,22 @@ def add_participation(espn_client, league, game_id, box_score, names):
         if not isinstance(entries, list):
             return False
         for entry in entries:
-            if not isinstance(entry, dict) or entry.get("didNotPlay") or entry.get("playerId") is None:
+            if (
+                not isinstance(entry, dict)
+                or entry.get("didNotPlay")
+                or entry.get("playerId") is None
+            ):
                 continue
             athlete_id = str(entry["playerId"])
             if athlete_id in known:
                 continue
             name = names.lookup(team["team_id"], athlete_id)
             if not name:
-                log.debug("No name for athlete_id=%s game_id=%s; leaving them out", athlete_id, game_id)
+                log.debug(
+                    "No name for athlete_id=%s game_id=%s; leaving them out",
+                    athlete_id,
+                    game_id,
+                )
                 continue
             box_score["appearances"].append(
                 {
@@ -303,7 +346,11 @@ def sync_box_scores(espn_client, store, league, participation=True, now=None):
     """Fetch box scores (and, with participation, game rosters) not yet stored; returns games added."""
     now = now or datetime.now(timezone.utc)
     synced = store.synced_box_score_game_ids(league, with_participation=participation)
-    pending = [g for g in store.games_for_box_scores(league, now - FINAL_AFTER) if g["game_id"] not in synced]
+    pending = [
+        g
+        for g in store.games_for_box_scores(league, now - FINAL_AFTER)
+        if g["game_id"] not in synced
+    ]
     names = _RosterNames(espn_client, league)
     added = 0
     for game in pending:
@@ -312,13 +359,19 @@ def sync_box_scores(espn_client, store, league, participation=True, now=None):
         if box_score is None:
             log.log(
                 logging.WARNING if game.get("completed") else logging.DEBUG,
-                "No final box score for league=%s game_id=%s; will retry next sync", league, game_id,
+                "No final box score for league=%s game_id=%s; will retry next sync",
+                league,
+                game_id,
             )
             continue
-        with_rosters = participation and add_participation(espn_client, league, game_id, box_score, names)
+        with_rosters = participation and add_participation(
+            espn_client, league, game_id, box_score, names
+        )
         store.save_box_score(league, game_id, box_score, participation=with_rosters)
         added += 1
-    log.info("Synced %d of %d pending box score(s) league=%s", added, len(pending), league)
+    log.info(
+        "Synced %d of %d pending box score(s) league=%s", added, len(pending), league
+    )
     return added
 
 
@@ -422,14 +475,20 @@ class _Series:
 
     def mean(self, start, end):
         lo, hi = bisect_left(self.times, start), bisect_left(self.times, end)
-        return ((self.prefix[hi] - self.prefix[lo]) / (hi - lo), hi - lo) if hi > lo else (None, 0)
+        return (
+            ((self.prefix[hi] - self.prefix[lo]) / (hi - lo), hi - lo)
+            if hi > lo
+            else (None, 0)
+        )
 
 
 class PlayerStatsIndex:
     def __init__(self, appearances, stats):
         self._values = defaultdict(dict)
         for row in stats:
-            self._values[(row["game_id"], str(row["athlete_id"]))][row["stat_id"]] = float(row["value"])
+            self._values[(row["game_id"], str(row["athlete_id"]))][row["stat_id"]] = (
+                float(row["value"])
+            )
 
         self._by_name = defaultdict(list)
         self._games = {}
@@ -440,15 +499,29 @@ class PlayerStatsIndex:
             if when is None:
                 continue
             athlete_id = str(row["athlete_id"])
-            app = (when, row["game_id"], athlete_id, row["team_key"], row["opponent_key"])
+            app = (
+                when,
+                row["game_id"],
+                athlete_id,
+                row["team_key"],
+                row["opponent_key"],
+            )
             self._by_name[normalize_name(row["player_name"])].append(app)
-            game_teams[row["game_id"]].update(k for k in (row["team_key"], row["opponent_key"]) if k)
+            game_teams[row["game_id"]].update(
+                k for k in (row["team_key"], row["opponent_key"]) if k
+            )
             self._games[row["game_id"]] = when
-            for stat_id, value in self._values.get((row["game_id"], athlete_id), {}).items():
-                team_totals[(row["game_id"], row["team_key"], row["opponent_key"], stat_id)] += value
+            for stat_id, value in self._values.get(
+                (row["game_id"], athlete_id), {}
+            ).items():
+                team_totals[
+                    (row["game_id"], row["team_key"], row["opponent_key"], stat_id)
+                ] += value
         for apps in self._by_name.values():
             apps.sort()
-        self._game_teams = {game_id: frozenset(keys) for game_id, keys in game_teams.items()}
+        self._game_teams = {
+            game_id: frozenset(keys) for game_id, keys in game_teams.items()
+        }
 
         allowed, everyone = defaultdict(list), defaultdict(list)
         for (game_id, _team, opponent, stat_id), total in team_totals.items():
@@ -468,7 +541,8 @@ class PlayerStatsIndex:
         candidates = [
             (when, game_id)
             for game_id, when in self._games.items()
-            if after < when <= after + MAX_EVENT_LOOKAHEAD and _same_teams(self._game_teams[game_id], team_keys)
+            if after < when <= after + MAX_EVENT_LOOKAHEAD
+            and _same_teams(self._game_teams[game_id], team_keys)
         ]
         if not candidates:
             return None
@@ -479,8 +553,12 @@ class PlayerStatsIndex:
         """The player's stat in that game; None when they did not appear (books void those bets)."""
         if stat_id not in STAT_SOURCES:
             return None
-        for _when, app_game, athlete_id, team_key, _opp in self._by_name.get(normalize_name(player_name), ()):
-            if app_game == game_id and (not team_keys or any(_team_match(team_key, k) for k in team_keys)):
+        for _when, app_game, athlete_id, team_key, _opp in self._by_name.get(
+            normalize_name(player_name), ()
+        ):
+            if app_game == game_id and (
+                not team_keys or any(_team_match(team_key, k) for k in team_keys)
+            ):
                 return self._values.get((game_id, athlete_id), {}).get(stat_id, 0.0)
         return None
 
@@ -489,7 +567,11 @@ class PlayerStatsIndex:
         if stat_id not in STAT_SOURCES:
             return None
         start = season_start(before)
-        apps = [a for a in self._by_name.get(normalize_name(player_name), ()) if start <= a[0] < before]
+        apps = [
+            a
+            for a in self._by_name.get(normalize_name(player_name), ())
+            if start <= a[0] < before
+        ]
         athletes = {a[2] for a in apps}
         if len(athletes) > 1 and team_key:
             athletes = {a[2] for a in apps if _team_match(a[3], team_key)}
@@ -505,7 +587,9 @@ class PlayerStatsIndex:
             "season_avg": season_avg,
             "last3_avg": last3_avg,
             "cv": self._cv(stat_id, values, season_avg),
-            "opponent_factor": self._opponent_factor(stat_id, opponent_key, start, before),
+            "opponent_factor": self._opponent_factor(
+                stat_id, opponent_key, start, before
+            ),
         }
 
     def _cv(self, stat_id, values, mean):
@@ -522,7 +606,11 @@ class PlayerStatsIndex:
         if not opponent_key:
             return 0.0
         series = self._allowed.get((opponent_key, stat_id)) or next(
-            (s for (team, sid), s in self._allowed.items() if sid == stat_id and _team_match(team, opponent_key)),
+            (
+                s
+                for (team, sid), s in self._allowed.items()
+                if sid == stat_id and _team_match(team, opponent_key)
+            ),
             None,
         )
         league = self._league.get(stat_id)
@@ -536,7 +624,9 @@ class PlayerStatsIndex:
 
 
 def _same_teams(game_teams, event_teams):
-    return len(event_teams) == 2 and all(any(_team_match(g, e) for g in game_teams) for e in event_teams)
+    return len(event_teams) == 2 and all(
+        any(_team_match(g, e) for g in game_teams) for e in event_teams
+    )
 
 
 def prop_inputs(index, player_name, team_id, opponent_team_id, stat_id, line, before):
@@ -550,12 +640,16 @@ def prop_inputs(index, player_name, team_id, opponent_team_id, stat_id, line, be
     )
     if profile is None:
         return None
-    projection = (1 - RECENT_WEIGHT) * profile["season_avg"] + RECENT_WEIGHT * profile["last3_avg"]
+    projection = (1 - RECENT_WEIGHT) * profile["season_avg"] + RECENT_WEIGHT * profile[
+        "last3_avg"
+    ]
     return {
         "season_avg": profile["season_avg"],
         "last3_avg": profile["last3_avg"],
         "opponent_factor": profile["opponent_factor"],
-        "stat_over_probability": over_probability(stat_id, projection, profile["cv"], line),
+        "stat_over_probability": over_probability(
+            stat_id, projection, profile["cv"], line
+        ),
     }
 
 
@@ -575,8 +669,14 @@ class PlayerStatsProvider:
             return cached[1]
         try:
             sync_box_scores(self.espn_client, self.store, league)
-        except Exception:  # A failed sync should not stop props from loading on stored history.
-            log.warning("Box-score sync failed league=%s; using stored history", league, exc_info=True)
+        except (
+            Exception
+        ):  # A failed sync should not stop props from loading on stored history.
+            log.warning(
+                "Box-score sync failed league=%s; using stored history",
+                league,
+                exc_info=True,
+            )
         index = PlayerStatsIndex.from_store(self.store, league)
         self._cache[league] = (now, index)
         return index

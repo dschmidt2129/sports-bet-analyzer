@@ -1,4 +1,5 @@
 """Coordinates player-prop odds collection, caching, and history persistence."""
+
 import logging
 import time
 from collections import defaultdict
@@ -46,7 +47,9 @@ def no_vig_probability(quote, opposite_index):
     """The book's own two-way price for this side at this line; None when the other side is missing."""
     other_side = {"over": "under", "under": "over"}.get(quote.get("side_id"))
     this_prob = feat.american_to_probability(quote.get("odds"))
-    other_prob = feat.american_to_probability(opposite_index.get(_market_key(quote, other_side)))
+    other_prob = feat.american_to_probability(
+        opposite_index.get(_market_key(quote, other_side))
+    )
     if this_prob is None or other_prob is None:
         return None
     return this_prob / (this_prob + other_prob)
@@ -64,7 +67,9 @@ def _consensus_key(quote):
 
 def consensus_over_probabilities(quotes, opposite_index=None):
     """Mean no-vig P(over) across the books quoting both sides, keyed by market and line."""
-    opposite_index = opposite_index if opposite_index is not None else _opposite_side_index(quotes)
+    opposite_index = (
+        opposite_index if opposite_index is not None else _opposite_side_index(quotes)
+    )
     by_market = defaultdict(list)
     for quote in quotes:
         if quote.get("side_id") != "over":
@@ -105,8 +110,13 @@ def market_over_probabilities(quotes, opposite_index=None):
                 markets[key] = (fair_over, True)
 
     references = defaultdict(list)
-    for (event_id, player_id, stat_id, period_id, line), (probability, _derived) in markets.items():
-        references[(event_id, player_id, stat_id, period_id)].append((line, probability))
+    for (event_id, player_id, stat_id, period_id, line), (
+        probability,
+        _derived,
+    ) in markets.items():
+        references[(event_id, player_id, stat_id, period_id)].append(
+            (line, probability)
+        )
     for quote in quotes:
         key = _consensus_key(quote)
         if key in markets or key[4] is None:
@@ -114,8 +124,12 @@ def market_over_probabilities(quotes, opposite_index=None):
         candidates = references.get(key[:4])
         if not candidates:
             continue
-        reference_line, reference_over = min(candidates, key=lambda c: abs(c[0] - key[4]))
-        derived = ladder_over_probability(key[2], reference_line, reference_over, key[4])
+        reference_line, reference_over = min(
+            candidates, key=lambda c: abs(c[0] - key[4])
+        )
+        derived = ladder_over_probability(
+            key[2], reference_line, reference_over, key[4]
+        )
         if derived is not None:
             markets[key] = (derived, True)
     return markets
@@ -132,7 +146,9 @@ def _matching_fair_probability(quote):
 def current_week_window(now=None):
     """Wednesday 00:00 UTC to the next Wednesday, which spans Thursday-through-Monday NFL games."""
     now = now or datetime.now(timezone.utc)
-    start = (now - timedelta(days=(now.weekday() - 2) % 7)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = (now - timedelta(days=(now.weekday() - 2) % 7)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     return start, start + timedelta(days=7)
 
 
@@ -148,11 +164,22 @@ def _starts_in_window(event, start, end):
         return False
     if starts.tzinfo is None:
         starts = starts.replace(tzinfo=timezone.utc)
-    return start <= starts < end and not status.get("finalized") and not status.get("cancelled")
+    return (
+        start <= starts < end
+        and not status.get("finalized")
+        and not status.get("cancelled")
+    )
 
 
 class PlayerPropService:
-    def __init__(self, client=None, history=None, cache_ttl_seconds=600, predictor=None, stats_provider=None):
+    def __init__(
+        self,
+        client=None,
+        history=None,
+        cache_ttl_seconds=600,
+        predictor=None,
+        stats_provider=None,
+    ):
         self.client = client if client is not None else SportsGameOddsClient()
         self.history = history if history is not None else HistoryStore()
         self.predictor = predictor if predictor is not None else Predictor()
@@ -183,12 +210,23 @@ class PlayerPropService:
             starts_before=week_end,
         )
         fetched = len(events)
-        events = [event for event in events if _starts_in_window(event, week_start, week_end)]
-        log.info("Kept %d of %d event(s) starting this week league=%s", len(events), fetched, league)
+        events = [
+            event for event in events if _starts_in_window(event, week_start, week_end)
+        ]
+        log.info(
+            "Kept %d of %d event(s) starting this week league=%s",
+            len(events),
+            fetched,
+            league,
+        )
         captured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        quotes = parse_player_prop_quotes(events, league=league, captured_at=captured_at)
+        quotes = parse_player_prop_quotes(
+            events, league=league, captured_at=captured_at
+        )
         if not quotes:
-            log.warning("No player-prop quotes league=%s (events=%d)", league, len(events))
+            log.warning(
+                "No player-prop quotes league=%s (events=%d)", league, len(events)
+            )
         for quote in quotes:
             self.history.save_player_prop_snapshot(quote)
 
@@ -197,7 +235,9 @@ class PlayerPropService:
         log.info("Loaded %d player-prop quote(s) league=%s", len(quotes), league)
         return list(quotes)
 
-    def ranked_player_props(self, league="nfl", bookmaker_id=None, periods=FULL_GAME_PERIODS):
+    def ranked_player_props(
+        self, league="nfl", bookmaker_id=None, periods=FULL_GAME_PERIODS
+    ):
         """Return the best-value quote per market, ordered by probability of hitting, highest first.
 
         The market price is the book's own no-vig price; when the book quotes one side only, it is
@@ -212,7 +252,10 @@ class PlayerPropService:
         best = {}
         skipped = {"one_sided": 0, "market_gap": 0}
         for quote in quotes:
-            if bookmaker_id and (quote.get("bookmaker_id") or "").lower() != bookmaker_id.lower():
+            if (
+                bookmaker_id
+                and (quote.get("bookmaker_id") or "").lower() != bookmaker_id.lower()
+            ):
                 continue
             if periods and (quote.get("period_id") or "game") not in periods:
                 continue
@@ -223,19 +266,27 @@ class PlayerPropService:
                 if over is None:
                     skipped["one_sided"] += 1
                     continue
-                market_probability = over if quote.get("side_id") == "over" else 1.0 - over
+                market_probability = (
+                    over if quote.get("side_id") == "over" else 1.0 - over
+                )
             probability = self._hit_probability(quote, market_probability, model)
             if abs(probability - market_probability) > MAX_MARKET_GAP:
                 skipped["market_gap"] += 1
                 log.debug(
                     "Dropped prop odd_id=%s book=%s probability=%.3f market=%.3f",
-                    quote["odd_id"], quote.get("bookmaker_id"), probability, market_probability,
+                    quote["odd_id"],
+                    quote.get("bookmaker_id"),
+                    probability,
+                    market_probability,
                 )
                 continue
             expected_value = probability * american_to_decimal(quote["odds"]) - 1
             key = (quote["event_id"], quote["odd_id"])
             current = best.get(key)
-            if current is None or (expected_value, probability) > (current["expected_value"], current["probability"]):
+            if current is None or (expected_value, probability) > (
+                current["expected_value"],
+                current["probability"],
+            ):
                 best[key] = {
                     **quote,
                     "probability": probability,
@@ -246,13 +297,18 @@ class PlayerPropService:
         ranked = sorted(best.values(), key=lambda q: q["probability"], reverse=True)
         log.info(
             "Ranked %d player prop(s) league=%s; dropped one_sided=%d market_gap=%d",
-            len(ranked), league, skipped["one_sided"], skipped["market_gap"],
+            len(ranked),
+            league,
+            skipped["one_sided"],
+            skipped["market_gap"],
         )
         return ranked
 
     def _model_context(self, league, markets):
         """Inputs for the trained prop model, or None when it is off (no weights or no stats history)."""
-        if self.stats_provider is None or not self.predictor.has_weights(feat.PLAYER_PROP_BET_TYPE):
+        if self.stats_provider is None or not self.predictor.has_weights(
+            feat.PLAYER_PROP_BET_TYPE
+        ):
             return None
         return {
             "index": self.stats_provider.index(league),
@@ -270,7 +326,9 @@ class PlayerPropService:
             cache[key] = None
             market_over, derived = model["markets"].get(key, (None, False))
             # Only games completed before kickoff (or now, if kickoff is unknown) feed the features.
-            before = min(parse_time(quote.get("starts_at")) or model["now"], model["now"])
+            before = min(
+                parse_time(quote.get("starts_at")) or model["now"], model["now"]
+            )
             inputs = market_over is not None and prop_inputs(
                 model["index"],
                 quote.get("player_name"),
@@ -282,10 +340,16 @@ class PlayerPropService:
             )
             if inputs:
                 features = feat.player_prop_hit_features(
-                    {**inputs, "market_over_probability": market_over, "market_derived": derived}
+                    {
+                        **inputs,
+                        "market_over_probability": market_over,
+                        "market_derived": derived,
+                    }
                 )
                 if features is not None:
-                    cache[key] = self.predictor.predict_probability(feat.PLAYER_PROP_BET_TYPE, features)
+                    cache[key] = self.predictor.predict_probability(
+                        feat.PLAYER_PROP_BET_TYPE, features
+                    )
         return cache[key]
 
     def _hit_probability(self, quote, market_probability, model=None):

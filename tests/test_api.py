@@ -147,11 +147,17 @@ def test_parlays_endpoint_combines_game_picks_and_props(monkeypatch):
         "odds": -115,
         "probability": 0.68,
     }
-    monkeypatch.setattr(api.recommendation_service, "load_recommendations", lambda leagues: recommendations)
+    monkeypatch.setattr(
+        api.recommendation_service,
+        "load_recommendations",
+        lambda leagues: recommendations,
+    )
     monkeypatch.setattr(
         api.player_prop_service,
         "ranked_player_props",
-        lambda league, bookmaker_id=None: [quote] if bookmaker_id == "draftkings" else [],
+        lambda league, bookmaker_id=None: (
+            [quote] if bookmaker_id == "draftkings" else []
+        ),
     )
 
     response = TestClient(api.app).get("/api/parlays?league=nfl")
@@ -169,11 +175,16 @@ def test_parlays_endpoint_combines_game_picks_and_props(monkeypatch):
 
 
 def test_parlays_endpoint_returns_empty_lists_without_enough_legs(monkeypatch):
-    monkeypatch.setattr(api.recommendation_service, "load_recommendations", lambda leagues: [])
-    monkeypatch.setattr(api.player_prop_service, "ranked_player_props", lambda league, bookmaker_id=None: [])
+    monkeypatch.setattr(
+        api.recommendation_service, "load_recommendations", lambda leagues: []
+    )
+    monkeypatch.setattr(
+        api.player_prop_service,
+        "ranked_player_props",
+        lambda league, bookmaker_id=None: [],
+    )
 
     response = TestClient(api.app).get("/api/parlays")
 
     assert response.status_code == 200
     assert response.json()["parlays_by_legs"] == {"2": [], "3": [], "4": []}
-

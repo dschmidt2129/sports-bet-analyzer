@@ -23,7 +23,14 @@ def _game(home_fpi=10.0, away_fpi=0.0, home_spread=-3.5, over_under=45.0):
         over_odds=-115,
         under_odds=-105,
     )
-    return Game(game_id="g1", league="nfl", date="2026-09-21", home_team=home, away_team=away, odds=odds)
+    return Game(
+        game_id="g1",
+        league="nfl",
+        date="2026-09-21",
+        home_team=home,
+        away_team=away,
+        odds=odds,
+    )
 
 
 def test_recommend_for_game_cold_start_uses_market_anchored_fpi_fallback(tmp_path):
@@ -95,7 +102,9 @@ def test_cold_start_abstains_when_edge_does_not_clear_threshold(tmp_path):
 
 def test_recommend_for_game_uses_trained_model_when_available(tmp_path):
     model = {"bias": 0.0, "weights": {"fpi_diff": 1.0}}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": model}}), encoding="utf-8"
+    )
     predictor = Predictor(weights_dir=tmp_path)
 
     game = _game(home_fpi=20.0, away_fpi=0.0)
@@ -107,11 +116,15 @@ def test_recommend_for_game_uses_trained_model_when_available(tmp_path):
 
 def _market_model(tmp_path, weights, bias=0.0):
     model = {"bias": bias, "weights": weights, "offset": "market_logit"}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": model}}), encoding="utf-8"
+    )
     return Predictor(weights_dir=tmp_path)
 
 
-def test_market_based_spread_model_adjusts_the_no_vig_price_without_reblending(tmp_path):
+def test_market_based_spread_model_adjusts_the_no_vig_price_without_reblending(
+    tmp_path,
+):
     predictor = _market_model(tmp_path, {"fpi_diff": 0.1})
     game = _game(home_fpi=20.0, away_fpi=0.0)  # spread odds -110 / -105
 
@@ -145,7 +158,9 @@ def test_market_based_model_without_spread_prices_makes_no_spread_pick(tmp_path)
 
 def test_recommend_for_game_uses_cold_start_for_untrained_league(tmp_path):
     model = {"bias": 0.0, "weights": {"fpi_diff": 1.0}}
-    (tmp_path / "spread.json").write_text(json.dumps({"leagues": {"nfl": model}}), encoding="utf-8")
+    (tmp_path / "spread.json").write_text(
+        json.dumps({"leagues": {"nfl": model}}), encoding="utf-8"
+    )
     predictor = Predictor(weights_dir=tmp_path)
     game = _game(home_fpi=20.0, away_fpi=0.0)
     game.league = "college-football"

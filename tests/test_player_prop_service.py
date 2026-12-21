@@ -51,7 +51,11 @@ def test_service_persists_and_caches_player_prop_quotes():
                         "betTypeID": "ou",
                         "sideID": "over",
                         "byBookmaker": {
-                            "draftkings": {"available": True, "overUnder": "65.5", "odds": "-110"}
+                            "draftkings": {
+                                "available": True,
+                                "overUnder": "65.5",
+                                "odds": "-110",
+                            }
                         },
                     }
                 },
@@ -79,9 +83,18 @@ def test_service_drops_events_outside_current_week():
             "players": {"p": {"name": "P"}},
             "odds": {
                 "o": {
-                    "oddID": "o", "statID": "rushing_yards", "playerID": "p", "betTypeID": "ou",
+                    "oddID": "o",
+                    "statID": "rushing_yards",
+                    "playerID": "p",
+                    "betTypeID": "ou",
                     "sideID": "over",
-                    "byBookmaker": {"draftkings": {"available": True, "overUnder": "10.5", "odds": "-110"}},
+                    "byBookmaker": {
+                        "draftkings": {
+                            "available": True,
+                            "overUnder": "10.5",
+                            "odds": "-110",
+                        }
+                    },
                 }
             },
         }
@@ -101,6 +114,7 @@ def test_service_rejects_unknown_league():
         assert "Unsupported player-prop league" in str(exc)
     else:
         raise AssertionError("Expected unsupported league to be rejected")
+
 
 class MarketOnlyPredictor:
     def has_weights(self, bet_type, league=None):
@@ -125,12 +139,34 @@ class FakeStatsProvider:
         return object()
 
 
-def _quote(odd_id, side, odds=-110, book="draftkings", player="p", line=100.0, period="game", **extra):
+def _quote(
+    odd_id,
+    side,
+    odds=-110,
+    book="draftkings",
+    player="p",
+    line=100.0,
+    period="game",
+    **extra,
+):
     return {
-        "event_id": "e1", "league": "nfl", "odd_id": odd_id, "player_id": player, "player_name": player,
-        "team_id": None, "opponent_team_id": None, "stat_id": "rushing_yards", "period_id": period,
-        "side_id": side, "bookmaker_id": book, "line": line, "odds": odds, "fair_odds": None,
-        "actual_value": None, "captured_at": "t", **extra,
+        "event_id": "e1",
+        "league": "nfl",
+        "odd_id": odd_id,
+        "player_id": player,
+        "player_name": player,
+        "team_id": None,
+        "opponent_team_id": None,
+        "stat_id": "rushing_yards",
+        "period_id": period,
+        "side_id": side,
+        "bookmaker_id": book,
+        "line": line,
+        "odds": odds,
+        "fair_odds": None,
+        "actual_value": None,
+        "captured_at": "t",
+        **extra,
     }
 
 
@@ -146,17 +182,30 @@ def _pair(name, over_odds=-110, under_odds=-110, **kwargs):
 def _service(quotes, monkeypatch=None, stat_over=None):
     """A service over cached quotes; with stat_over ({player: P(over)}) the trained-model path is on."""
     if stat_over is None:
-        service = PlayerPropService(client=FakeClient([]), history=FakeHistory(), predictor=MarketOnlyPredictor())
+        service = PlayerPropService(
+            client=FakeClient([]),
+            history=FakeHistory(),
+            predictor=MarketOnlyPredictor(),
+        )
     else:
-        def fake_inputs(index, player_name, team_id, opponent_team_id, stat_id, line, before):
+
+        def fake_inputs(
+            index, player_name, team_id, opponent_team_id, stat_id, line, before
+        ):
             if player_name not in stat_over:
                 return None
-            return {"season_avg": 1.0, "last3_avg": 1.0, "opponent_factor": 0.0,
-                    "stat_over_probability": stat_over[player_name]}
+            return {
+                "season_avg": 1.0,
+                "last3_avg": 1.0,
+                "opponent_factor": 0.0,
+                "stat_over_probability": stat_over[player_name],
+            }
 
         monkeypatch.setattr(player_prop_service, "prop_inputs", fake_inputs)
         service = PlayerPropService(
-            client=FakeClient([]), history=FakeHistory(), predictor=StatModelPredictor(),
+            client=FakeClient([]),
+            history=FakeHistory(),
+            predictor=StatModelPredictor(),
             stats_provider=FakeStatsProvider(),
         )
     service._cache["nfl"] = (float("inf"), quotes)
@@ -170,7 +219,9 @@ def test_without_a_model_props_use_the_book_price_and_keep_the_best_value_book()
 
     over = next(q for q in ranked if q["side_id"] == "over")
     assert len(ranked) == 2
-    assert over["bookmaker_id"] == "fanduel"  # better expected value than DraftKings' -110
+    assert (
+        over["bookmaker_id"] == "fanduel"
+    )  # better expected value than DraftKings' -110
     assert over["probability"] == pytest.approx(over["market_probability"])
     assert over["market_probability"] == pytest.approx(0.4675, abs=0.001)
 
@@ -189,7 +240,9 @@ def test_trained_model_orders_props_and_prices_unders_as_the_complement(monkeypa
 
 
 def test_trained_model_falls_back_to_the_market_without_player_history(monkeypatch):
-    ranked = _service(_pair("rookie"), monkeypatch, stat_over={}).ranked_player_props("nfl")
+    ranked = _service(_pair("rookie"), monkeypatch, stat_over={}).ranked_player_props(
+        "nfl"
+    )
 
     assert all(q["probability"] == pytest.approx(0.5) for q in ranked)
 
@@ -197,7 +250,9 @@ def test_trained_model_falls_back_to_the_market_without_player_history(monkeypat
 def test_trained_model_is_not_applied_to_partial_game_props(monkeypatch):
     quotes = _pair("q1", period="1q")
 
-    ranked = _service(quotes, monkeypatch, {"q1": 0.6}).ranked_player_props("nfl", periods=None)
+    ranked = _service(quotes, monkeypatch, {"q1": 0.6}).ranked_player_props(
+        "nfl", periods=None
+    )
 
     assert all(q["probability"] == pytest.approx(0.5) for q in ranked)
 
@@ -219,20 +274,30 @@ def test_ranked_player_props_drops_one_sided_markets():
 
 
 def test_ranked_player_props_uses_fair_odds_only_at_the_same_line():
-    mismatched = _pair("td", over_odds=500, under_odds=-800, line=1.5, fair_odds=-2842, fair_line=0.5)
+    mismatched = _pair(
+        "td", over_odds=500, under_odds=-800, line=1.5, fair_odds=-2842, fair_line=0.5
+    )
     ranked = _service(mismatched).ranked_player_props("nfl")
     over = next(q for q in ranked if q["side_id"] == "over")
     assert over["probability"] == pytest.approx(over["market_probability"])
     assert over["probability"] == pytest.approx(0.158, abs=0.001)
 
-    matched = _pair("td", over_odds=500, under_odds=-800, line=1.5, fair_odds=550, fair_line=1.5)
-    over = next(q for q in _service(matched).ranked_player_props("nfl") if q["side_id"] == "over")
+    matched = _pair(
+        "td", over_odds=500, under_odds=-800, line=1.5, fair_odds=550, fair_line=1.5
+    )
+    over = next(
+        q
+        for q in _service(matched).ranked_player_props("nfl")
+        if q["side_id"] == "over"
+    )
     assert over["probability"] == pytest.approx(100 / 650)
 
 
 def test_ranked_player_props_drops_estimates_far_from_the_market(monkeypatch):
     # The model says 0.80 on the over, but the book's no-vig price is 0.50.
-    ranked = _service(_pair("far"), monkeypatch, {"far": 0.8}).ranked_player_props("nfl")
+    ranked = _service(_pair("far"), monkeypatch, {"far": 0.8}).ranked_player_props(
+        "nfl"
+    )
 
     assert ranked == []
 
@@ -246,8 +311,17 @@ def test_ranked_player_props_defaults_to_full_game_periods():
 
 def test_one_sided_lines_are_priced_from_the_players_two_sided_line():
     def td(side, odds, line, book="draftkings"):
-        return {**_quote(f"td-{line}-{side}", side, odds=odds, line=line, book=book, player="star"),
-                "stat_id": "touchdowns"}
+        return {
+            **_quote(
+                f"td-{line}-{side}",
+                side,
+                odds=odds,
+                line=line,
+                book=book,
+                player="star",
+            ),
+            "stat_id": "touchdowns",
+        }
 
     anytime_over = (150 / 250) / (150 / 250 + 100 / 220)  # -150 / +120 two-sided
     quotes = [td("over", -150, 0.5), td("under", 120, 0.5), td("over", 400, 1.5)]
@@ -255,8 +329,13 @@ def test_one_sided_lines_are_priced_from_the_players_two_sided_line():
     markets = market_over_probabilities(quotes)
     over, derived = markets[("e1", "star", "touchdowns", "game", 1.5)]
     assert derived is True
-    assert over == pytest.approx(ladder_over_probability("touchdowns", 0.5, anytime_over, 1.5))
-    assert markets[("e1", "star", "touchdowns", "game", 0.5)] == (pytest.approx(anytime_over), False)
+    assert over == pytest.approx(
+        ladder_over_probability("touchdowns", 0.5, anytime_over, 1.5)
+    )
+    assert markets[("e1", "star", "touchdowns", "game", 0.5)] == (
+        pytest.approx(anytime_over),
+        False,
+    )
 
     ranked = _service(quotes).ranked_player_props("nfl")
     two_plus = next(q for q in ranked if q["line"] == 1.5)
@@ -266,11 +345,25 @@ def test_one_sided_lines_are_priced_from_the_players_two_sided_line():
 
 def test_yes_only_touchdown_props_use_a_plausible_fair_price_and_price_two_plus_from_it():
     def td(line, odds, fair_odds, fair_line):
-        return {**_quote(f"td-{line}", "over", odds=odds, line=line, player="star", fair_odds=fair_odds,
-                         fair_line=fair_line), "stat_id": "touchdowns"}
+        return {
+            **_quote(
+                f"td-{line}",
+                "over",
+                odds=odds,
+                line=line,
+                player="star",
+                fair_odds=fair_odds,
+                fair_line=fair_line,
+            ),
+            "stat_id": "touchdowns",
+        }
 
-    anytime = td(0.5, 135, 149, 0.5)  # books post "yes" only; fair price removes the margin
-    two_plus = td(1.5, 1200, -2842, 1.5)  # nonsense fair price, far from the book's +1200
+    anytime = td(
+        0.5, 135, 149, 0.5
+    )  # books post "yes" only; fair price removes the margin
+    two_plus = td(
+        1.5, 1200, -2842, 1.5
+    )  # nonsense fair price, far from the book's +1200
 
     markets = market_over_probabilities([anytime, two_plus])
 
@@ -278,10 +371,16 @@ def test_yes_only_touchdown_props_use_a_plausible_fair_price_and_price_two_plus_
     assert anytime_derived is True
     assert anytime_over == pytest.approx(100 / 249)
     two_plus_over, _ = markets[("e1", "star", "touchdowns", "game", 1.5)]
-    assert two_plus_over == pytest.approx(ladder_over_probability("touchdowns", 0.5, 100 / 249, 1.5))
+    assert two_plus_over == pytest.approx(
+        ladder_over_probability("touchdowns", 0.5, 100 / 249, 1.5)
+    )
 
-    ranked = {q["line"]: q for q in _service([anytime, two_plus]).ranked_player_props("nfl")}
-    assert ranked[1.5]["probability"] == pytest.approx(two_plus_over)  # -2842 is never used
+    ranked = {
+        q["line"]: q for q in _service([anytime, two_plus]).ranked_player_props("nfl")
+    }
+    assert ranked[1.5]["probability"] == pytest.approx(
+        two_plus_over
+    )  # -2842 is never used
     assert ranked[0.5]["probability"] == pytest.approx(100 / 249)
 
 
@@ -305,7 +404,9 @@ def test_consensus_over_probability_averages_books_at_the_same_line():
     consensus = consensus_over_probabilities(quotes)
 
     fanduel_over = (130 / 230) / (130 / 230 + 100 / 210)
-    assert consensus[("e1", "p", "rushing_yards", "game", 100.0)] == pytest.approx((0.5 + fanduel_over) / 2)
+    assert consensus[("e1", "p", "rushing_yards", "game", 100.0)] == pytest.approx(
+        (0.5 + fanduel_over) / 2
+    )
     assert ("e1", "p", "rushing_yards", "game", 90.5) in consensus
 
 
@@ -314,7 +415,9 @@ def test_current_week_window_runs_wednesday_to_wednesday():
 
     from sports_bet_analyzer.player_prop_service import current_week_window
 
-    start, end = current_week_window(datetime(2026, 10, 17, 15, 30, tzinfo=timezone.utc))
+    start, end = current_week_window(
+        datetime(2026, 10, 17, 15, 30, tzinfo=timezone.utc)
+    )
 
     assert start == datetime(2026, 10, 14, tzinfo=timezone.utc)
     assert end == datetime(2026, 10, 21, tzinfo=timezone.utc)

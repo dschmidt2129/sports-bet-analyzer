@@ -18,9 +18,18 @@ class FakeClient:
 
     def teams(self, league):
         return {
-            "sports": [{"leagues": [{"teams": [
-                {"team": {"id": team_id, "displayName": team_id}} for team_id in self.league_teams
-            ]}]}]
+            "sports": [
+                {
+                    "leagues": [
+                        {
+                            "teams": [
+                                {"team": {"id": team_id, "displayName": team_id}}
+                                for team_id in self.league_teams
+                            ]
+                        }
+                    ]
+                }
+            ]
         }
 
     def team_statistics(self, league, team_id):
@@ -53,8 +62,16 @@ def _event(event_id, completed=True):
         "competitions": [
             {
                 "competitors": [
-                    {"homeAway": "home", "score": "21", "team": {"id": "1", "displayName": "Home"}},
-                    {"homeAway": "away", "score": "14", "team": {"id": "2", "displayName": "Away"}},
+                    {
+                        "homeAway": "home",
+                        "score": "21",
+                        "team": {"id": "1", "displayName": "Home"},
+                    },
+                    {
+                        "homeAway": "away",
+                        "score": "14",
+                        "team": {"id": "2", "displayName": "Away"},
+                    },
                 ],
                 "status": {"type": {"completed": completed}},
             }
@@ -70,7 +87,9 @@ def test_backfill_saves_only_completed_games_without_historical_snapshots():
     client = FakeClient(games_by_week)
     store = FakeStore()
 
-    total_saved = backfill(client, store, "nfl", start_week=1, end_week=2, delay_seconds=0)
+    total_saved = backfill(
+        client, store, "nfl", start_week=1, end_week=2, delay_seconds=0
+    )
 
     assert total_saved == 1
     assert store.saved_games == ["g1"]

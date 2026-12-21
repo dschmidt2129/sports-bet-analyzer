@@ -2,6 +2,7 @@
 
 Stdlib-only (sqlite3) so it works unmodified in the packaged mobile app.
 """
+
 import logging
 import sqlite3
 from contextlib import closing
@@ -111,7 +112,11 @@ _ADDED_COLUMNS = {
         "away_spread_odds": "INTEGER",
         "closing_odds_synced": "INTEGER NOT NULL DEFAULT 0",
     },
-    "player_prop_snapshots": {"starts_at": "TEXT", "opponent_team_id": "TEXT", "fair_line": "REAL"},
+    "player_prop_snapshots": {
+        "starts_at": "TEXT",
+        "opponent_team_id": "TEXT",
+        "fair_line": "REAL",
+    },
     "box_score_syncs": {"participation": "INTEGER NOT NULL DEFAULT 0"},
 }
 
@@ -122,14 +127,20 @@ class HistoryStore:
         log.info("Opening history store at %s", db_path)
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.executescript(SCHEMA)
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(team_stat_snapshots)")}
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(team_stat_snapshots)")
+            }
             if "source" not in columns:
                 conn.execute(
                     "ALTER TABLE team_stat_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy'"
                 )
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(team_stat_snapshots)")}
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(team_stat_snapshots)")
+            }
             if "captured_at" not in columns:
-                conn.execute("ALTER TABLE team_stat_snapshots ADD COLUMN captured_at TEXT")
+                conn.execute(
+                    "ALTER TABLE team_stat_snapshots ADD COLUMN captured_at TEXT"
+                )
                 conn.execute(
                     """
                     UPDATE team_stat_snapshots
@@ -141,14 +152,20 @@ class HistoryStore:
                     """
                 )
             for table, added in _ADDED_COLUMNS.items():
-                existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                existing = {
+                    row[1] for row in conn.execute(f"PRAGMA table_info({table})")
+                }
                 for column, column_type in added.items():
                     if column not in existing:
-                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
+                        conn.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {column} {column_type}"
+                        )
             conn.commit()
 
     def save_game_result(self, game):
-        log.debug("Saving game result game_id=%s completed=%s", game.game_id, game.completed)
+        log.debug(
+            "Saving game result game_id=%s completed=%s", game.game_id, game.completed
+        )
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute(
                 """
@@ -192,9 +209,14 @@ class HistoryStore:
             )
             conn.commit()
 
-    def save_team_stat_snapshot(self, league, team_stats, as_of_week, source="unverified"):
+    def save_team_stat_snapshot(
+        self, league, team_stats, as_of_week, source="unverified"
+    ):
         log.debug(
-            "Saving team stat snapshot league=%s team_id=%s week=%s", league, team_stats.team_id, as_of_week
+            "Saving team stat snapshot league=%s team_id=%s week=%s",
+            league,
+            team_stats.team_id,
+            as_of_week,
         )
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute(
@@ -255,7 +277,12 @@ class HistoryStore:
             query += " ORDER BY as_of_week DESC LIMIT 1"
             row = conn.execute(query, params).fetchone()
             if row is None:
-                log.debug("No stat snapshot found league=%s team_id=%s as_of_week=%s", league, team_id, as_of_week)
+                log.debug(
+                    "No stat snapshot found league=%s team_id=%s as_of_week=%s",
+                    league,
+                    team_id,
+                    as_of_week,
+                )
             return dict(row) if row else None
 
     def save_player_prop_snapshot(self, prop):
@@ -336,7 +363,8 @@ class HistoryStore:
         """The newest captured_at among saved prop snapshots for the league, as stored (or None)."""
         with closing(sqlite3.connect(self.db_path)) as conn:
             row = conn.execute(
-                "SELECT MAX(captured_at) FROM player_prop_snapshots WHERE league = ?", (league,)
+                "SELECT MAX(captured_at) FROM player_prop_snapshots WHERE league = ?",
+                (league,),
             ).fetchone()
             return row[0] if row else None
 
@@ -376,14 +404,24 @@ class HistoryStore:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
-                    (league, game_id, box_score["game_date"], a["athlete_id"], a["player_name"],
-                     a["team_key"], a["opponent_key"])
+                    (
+                        league,
+                        game_id,
+                        box_score["game_date"],
+                        a["athlete_id"],
+                        a["player_name"],
+                        a["team_key"],
+                        a["opponent_key"],
+                    )
                     for a in box_score["appearances"]
                 ],
             )
             conn.executemany(
                 "INSERT OR REPLACE INTO player_game_stats (game_id, athlete_id, stat_id, value) VALUES (?, ?, ?, ?)",
-                [(game_id, s["athlete_id"], s["stat_id"], s["value"]) for s in box_score["stats"]],
+                [
+                    (game_id, s["athlete_id"], s["stat_id"], s["value"])
+                    for s in box_score["stats"]
+                ],
             )
             teams = box_score.get("teams") or []
             conn.executemany(
@@ -391,7 +429,16 @@ class HistoryStore:
                 INSERT OR REPLACE INTO team_game_stats (game_id, team_id, total_yards, plays, turnovers)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                [(game_id, t["team_id"], t.get("total_yards"), t.get("plays"), t.get("turnovers")) for t in teams],
+                [
+                    (
+                        game_id,
+                        t["team_id"],
+                        t.get("total_yards"),
+                        t.get("plays"),
+                        t.get("turnovers"),
+                    )
+                    for t in teams
+                ],
             )
             scores = {t.get("home_away"): t.get("points") for t in teams}
             conn.execute(
@@ -400,7 +447,12 @@ class HistoryStore:
                     home_score = COALESCE(?, home_score), away_score = COALESCE(?, away_score)
                 WHERE game_id = ?
                 """,
-                (int(bool(box_score.get("neutral_site"))), scores.get("home"), scores.get("away"), game_id),
+                (
+                    int(bool(box_score.get("neutral_site"))),
+                    scores.get("home"),
+                    scores.get("away"),
+                    game_id,
+                ),
             )
             conn.execute(
                 "INSERT OR REPLACE INTO box_score_syncs (game_id, league, participation) VALUES (?, ?, ?)",
@@ -433,9 +485,17 @@ class HistoryStore:
                         over_under = COALESCE(?, over_under)
                     WHERE game_id = ?
                     """,
-                    (odds.home_spread, odds.home_spread_odds, odds.away_spread_odds, odds.over_under, game_id),
+                    (
+                        odds.home_spread,
+                        odds.home_spread_odds,
+                        odds.away_spread_odds,
+                        odds.over_under,
+                        game_id,
+                    ),
                 )
-            conn.execute("UPDATE games SET closing_odds_synced = 1 WHERE game_id = ?", (game_id,))
+            conn.execute(
+                "UPDATE games SET closing_odds_synced = 1 WHERE game_id = ?", (game_id,)
+            )
             conn.commit()
 
     def team_game_history(self, league):

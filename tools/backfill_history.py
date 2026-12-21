@@ -6,6 +6,7 @@ whenever you fall behind) to catch the history store up:
 
     python tools/backfill_history.py --league nfl --start-week 1 --end-week 3
 """
+
 import argparse
 import logging
 import sys
@@ -59,7 +60,10 @@ def backfill(client, store, league, start_week, end_week, delay_seconds=0.5):
 
     log.info(
         "Backfill complete: saved %d completed game(s) across weeks %d-%d for league=%s",
-        total_saved, start_week, end_week, league,
+        total_saved,
+        start_week,
+        end_week,
+        league,
     )
     return total_saved
 
@@ -72,10 +76,14 @@ def main():
     parser.add_argument("--db", default="sports_bet_analyzer.db")
     parser.add_argument("--start-week", type=int, default=1)
     parser.add_argument(
-        "--end-week", type=int, default=None,
+        "--end-week",
+        type=int,
+        default=None,
         help="Defaults to the league's typical max regular-season week",
     )
-    parser.add_argument("--delay", type=float, default=0.5, help="Seconds to wait between week requests")
+    parser.add_argument(
+        "--delay", type=float, default=0.5, help="Seconds to wait between week requests"
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
 

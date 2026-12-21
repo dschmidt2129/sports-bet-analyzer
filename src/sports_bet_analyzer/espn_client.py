@@ -5,6 +5,7 @@ Endpoints are not guaranteed stable - ESPN has changed query-param support befor
 calls are defensive: on failure they log a warning and return an empty result
 instead of raising, so a single broken endpoint doesn't crash the app.
 """
+
 import logging
 import re
 
@@ -31,13 +32,28 @@ _FBS_GROUP = 80
 # totals, the response's opponent block, and the team's record summary.
 _POINTS_PER_GAME_KEYS = ("avgPointsFor", "pointsPerGame", "totalPointsPerGame")
 _POINTS_ALLOWED_KEYS = (
-    "avgPointsAgainst", "pointsAllowedPerGame", "opponentPointsPerGame", "opponent:totalPointsPerGame"
+    "avgPointsAgainst",
+    "pointsAllowedPerGame",
+    "opponentPointsPerGame",
+    "opponent:totalPointsPerGame",
 )
-_YARDS_PER_PLAY_KEYS = ("yardsPerPlay", "netYardsPerPlay", "totalYardsPerPlay", "derived:yardsPerPlay")
+_YARDS_PER_PLAY_KEYS = (
+    "yardsPerPlay",
+    "netYardsPerPlay",
+    "totalYardsPerPlay",
+    "derived:yardsPerPlay",
+)
 _YARDS_ALLOWED_PER_PLAY_KEYS = (
-    "opponentYardsPerPlay", "yardsPerPlayAllowed", "defensiveYardsPerPlay", "derived:opponentYardsPerPlay"
+    "opponentYardsPerPlay",
+    "yardsPerPlayAllowed",
+    "defensiveYardsPerPlay",
+    "derived:opponentYardsPerPlay",
 )
-_TURNOVER_MARGIN_KEYS = ("turnOverDifferential", "turnoverDifferential", "turnoverMargin")
+_TURNOVER_MARGIN_KEYS = (
+    "turnOverDifferential",
+    "turnoverDifferential",
+    "turnoverMargin",
+)
 _WIN_PCT_KEYS = ("winPercent", "winPct", "derived:winPct")
 
 
@@ -71,7 +87,9 @@ class ESPNClient:
             return {}
 
     def scoreboard(self, league, week=None, groups=None, limit=300):
-        log.info("Fetching scoreboard league=%s week=%s groups=%s", league, week, groups)
+        log.info(
+            "Fetching scoreboard league=%s week=%s groups=%s", league, week, groups
+        )
         params = {"limit": limit}
         if week is not None:
             params["week"] = week
@@ -81,9 +99,13 @@ class ESPNClient:
             params["groups"] = groups
         raw = self._get(f"{BASE}/{league}/scoreboard", params=params)
         if not isinstance(raw, dict) or not isinstance(raw.get("events"), list):
-            log.warning("Scoreboard unavailable or malformed league=%s week=%s", league, week)
+            log.warning(
+                "Scoreboard unavailable or malformed league=%s week=%s", league, week
+            )
             return None
-        log.info("Scoreboard league=%s returned %d event(s)", league, len(raw["events"]))
+        log.info(
+            "Scoreboard league=%s returned %d event(s)", league, len(raw["events"])
+        )
         return raw
 
     def summary(self, league, event_id):
@@ -98,11 +120,15 @@ class ESPNClient:
         raw = self._get(f"{BASE}/{league}/teams", params={"limit": 1000})
         fbs_ids = self._fbs_team_ids(league, raw)
         if not fbs_ids:
-            log.warning("FBS team lookup failed; returning no teams rather than non-FBS teams that 404")
+            log.warning(
+                "FBS team lookup failed; returning no teams rather than non-FBS teams that 404"
+            )
             return {}
         try:
             teams = raw["sports"][0]["leagues"][0]["teams"]
-            raw["sports"][0]["leagues"][0]["teams"] = [t for t in teams if t.get("team", {}).get("id") in fbs_ids]
+            raw["sports"][0]["leagues"][0]["teams"] = [
+                t for t in teams if t.get("team", {}).get("id") in fbs_ids
+            ]
         except (KeyError, IndexError, TypeError):
             log.warning("Malformed teams response", exc_info=True)
             return {}
@@ -114,7 +140,8 @@ class ESPNClient:
         except (KeyError, IndexError, TypeError):
             return set()
         data = self._get(
-            f"{CORE_BASE}/{league}/seasons/{year}/types/2/groups/{_FBS_GROUP}/teams", params={"limit": 200}
+            f"{CORE_BASE}/{league}/seasons/{year}/types/2/groups/{_FBS_GROUP}/teams",
+            params={"limit": 200},
         )
         ids = set()
         for item in data.get("items", []) if isinstance(data, dict) else []:
@@ -130,7 +157,9 @@ class ESPNClient:
     def odds(self, league, event_id):
         # The scoreboard drops odds once a game finishes; the core API keeps them.
         log.info("Started ESPN odds call league=%s event_id=%s", league, event_id)
-        return self._get(f"{CORE_BASE}/{league}/events/{event_id}/competitions/{event_id}/odds")
+        return self._get(
+            f"{CORE_BASE}/{league}/events/{event_id}/competitions/{event_id}/odds"
+        )
 
     def game_roster(self, league, event_id, team_id):
         """Who dressed for one team in one game, with a didNotPlay flag per player."""
@@ -153,7 +182,9 @@ class ESPNClient:
 
 def _build_session():
     session = requests.Session()
-    retry = Retry(total=3, backoff_factor=0.5, status_forcelist=(429, 500, 502, 503, 504))
+    retry = Retry(
+        total=3, backoff_factor=0.5, status_forcelist=(429, 500, 502, 503, 504)
+    )
     session.mount("https://", HTTPAdapter(max_retries=retry))
     session.headers.update({"User-Agent": "sports-bet-analyzer/1.0"})
     return session
@@ -168,7 +199,11 @@ def parse_games_from_scoreboard(raw, league):
         try:
             games.append(_parse_event(event, league))
         except (KeyError, IndexError, TypeError):
-            log.warning("Skipping malformed scoreboard event id=%s", event.get("id"), exc_info=True)
+            log.warning(
+                "Skipping malformed scoreboard event id=%s",
+                event.get("id"),
+                exc_info=True,
+            )
     with_odds = sum(1 for g in games if g.odds is not None)
     log.info("Parsed %d game(s) league=%s, %d with odds", len(games), league, with_odds)
     if games and not with_odds:
@@ -191,20 +226,28 @@ def _parse_event(event, league):
         game_id=event["id"],
         league=league,
         date=event.get("date", ""),
-        week=event.get("week", {}).get("number") if isinstance(event.get("week"), dict) else None,
+        week=event.get("week", {}).get("number")
+        if isinstance(event.get("week"), dict)
+        else None,
         home_team=home_team,
         away_team=away_team,
         odds=parse_odds_from_competition(competition),
         completed=bool(completed),
-        home_score=int(home_raw["score"]) if home_raw.get("score") not in (None, "") else None,
-        away_score=int(away_raw["score"]) if away_raw.get("score") not in (None, "") else None,
+        home_score=int(home_raw["score"])
+        if home_raw.get("score") not in (None, "")
+        else None,
+        away_score=int(away_raw["score"])
+        if away_raw.get("score") not in (None, "")
+        else None,
         neutral_site=bool(competition.get("neutralSite", False)),
     )
 
 
 def _team_stats_from_competitor(competitor):
     team = competitor["team"]
-    return TeamStats(team_id=team["id"], name=team.get("displayName", team.get("name", "")))
+    return TeamStats(
+        team_id=team["id"], name=team.get("displayName", team.get("name", ""))
+    )
 
 
 def parse_odds_from_competition(competition):
@@ -220,12 +263,22 @@ def parse_odds_from_competition(competition):
         provider=odds.get("provider", {}).get("name", "unknown"),
         home_spread=odds.get("spread"),
         over_under=odds.get("overUnder"),
-        home_moneyline=_first_int(home.get("moneyLine"), _nested_odds(odds, "moneyline", "home")),
-        away_moneyline=_first_int(away.get("moneyLine"), _nested_odds(odds, "moneyline", "away")),
-        home_spread_odds=_first_int(home.get("spreadOdds"), _nested_odds(odds, "pointSpread", "home")),
-        away_spread_odds=_first_int(away.get("spreadOdds"), _nested_odds(odds, "pointSpread", "away")),
+        home_moneyline=_first_int(
+            home.get("moneyLine"), _nested_odds(odds, "moneyline", "home")
+        ),
+        away_moneyline=_first_int(
+            away.get("moneyLine"), _nested_odds(odds, "moneyline", "away")
+        ),
+        home_spread_odds=_first_int(
+            home.get("spreadOdds"), _nested_odds(odds, "pointSpread", "home")
+        ),
+        away_spread_odds=_first_int(
+            away.get("spreadOdds"), _nested_odds(odds, "pointSpread", "away")
+        ),
         over_odds=_first_int(odds.get("overOdds"), _nested_odds(odds, "total", "over")),
-        under_odds=_first_int(odds.get("underOdds"), _nested_odds(odds, "total", "under")),
+        under_odds=_first_int(
+            odds.get("underOdds"), _nested_odds(odds, "total", "under")
+        ),
     )
 
 
@@ -263,7 +316,9 @@ def fill_missing_odds(client, games):
             filled += 1
         else:
             missing += 1
-            log.warning("No odds available league=%s game_id=%s", game.league, game.game_id)
+            log.warning(
+                "No odds available league=%s game_id=%s", game.league, game.game_id
+            )
     if filled or missing:
         log.info("Core odds backfill: %d filled, %d without odds", filled, missing)
 
@@ -291,12 +346,17 @@ def flatten_team_statistics(raw):
         _flatten_into(results.get("opponent"), opponent)
     flat.update({f"opponent:{key}": value for key, value in opponent.items()})
 
-    for target, source in (("derived:yardsPerPlay", flat), ("derived:opponentYardsPerPlay", opponent)):
+    for target, source in (
+        ("derived:yardsPerPlay", flat),
+        ("derived:opponentYardsPerPlay", opponent),
+    ):
         rate = _ratio(source.get("totalYards"), source.get("totalOffensivePlays"))
         if rate is not None:
             flat[target] = rate
     team = raw.get("team") if isinstance(raw, dict) else None
-    win_pct = record_win_pct(team.get("recordSummary") if isinstance(team, dict) else None)
+    win_pct = record_win_pct(
+        team.get("recordSummary") if isinstance(team, dict) else None
+    )
     if win_pct is not None:
         flat["derived:winPct"] = win_pct
     log.debug("Flattened %d team statistic(s)", len(flat))
@@ -331,7 +391,9 @@ def _flatten_into(node, flat):
                 if key:
                     flat[key] = node["value"]
         for key, value in node.items():
-            if key == "opponent":  # opponent splits reuse the team's stat names and would overwrite them
+            if (
+                key == "opponent"
+            ):  # opponent splits reuse the team's stat names and would overwrite them
                 continue
             _flatten_into(value, flat)
     elif isinstance(node, list):
@@ -349,15 +411,21 @@ def _first_present(stat_map, aliases, default=0.0):
 
 def apply_team_season_stats(team_stats, stat_map):
     """Fills in TeamStats fields (ppg, yards/play, turnovers, win%) from a flattened stat map."""
-    team_stats.points_per_game = _first_present(stat_map, _POINTS_PER_GAME_KEYS, team_stats.points_per_game)
+    team_stats.points_per_game = _first_present(
+        stat_map, _POINTS_PER_GAME_KEYS, team_stats.points_per_game
+    )
     team_stats.points_allowed_per_game = _first_present(
         stat_map, _POINTS_ALLOWED_KEYS, team_stats.points_allowed_per_game
     )
-    team_stats.yards_per_play = _first_present(stat_map, _YARDS_PER_PLAY_KEYS, team_stats.yards_per_play)
+    team_stats.yards_per_play = _first_present(
+        stat_map, _YARDS_PER_PLAY_KEYS, team_stats.yards_per_play
+    )
     team_stats.yards_allowed_per_play = _first_present(
         stat_map, _YARDS_ALLOWED_PER_PLAY_KEYS, team_stats.yards_allowed_per_play
     )
-    team_stats.turnover_margin = _first_present(stat_map, _TURNOVER_MARGIN_KEYS, team_stats.turnover_margin)
+    team_stats.turnover_margin = _first_present(
+        stat_map, _TURNOVER_MARGIN_KEYS, team_stats.turnover_margin
+    )
     team_stats.win_pct = _first_present(stat_map, _WIN_PCT_KEYS, team_stats.win_pct)
     return team_stats
 
@@ -394,7 +462,11 @@ def parse_teams(raw, league):
         team_id = team.get("id")
         if not team_id:
             continue
-        teams.append(TeamStats(team_id=team_id, name=team.get("displayName", team.get("name", ""))))
+        teams.append(
+            TeamStats(
+                team_id=team_id, name=team.get("displayName", team.get("name", ""))
+            )
+        )
     return teams
 
 
@@ -407,7 +479,9 @@ def fetch_all_league_team_stats(client, league, cache=None):
     cache = cache if cache is not None else {}
     raw_teams = client.teams(league)
     teams = parse_teams(raw_teams, league) if raw_teams else []
-    log.info("Fetched %d team(s) for full-league coverage league=%s", len(teams), league)
+    log.info(
+        "Fetched %d team(s) for full-league coverage league=%s", len(teams), league
+    )
 
     for team in teams:
         key = (league, team.team_id)

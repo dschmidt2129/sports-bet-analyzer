@@ -61,8 +61,16 @@ def test_parser_flattens_player_quotes_and_ignores_team_markets():
                     "sideID": "over",
                     "fairOdds": "-105",
                     "byBookmaker": {
-                        "draftkings": {"available": True, "overUnder": "245.5", "odds": "-110"},
-                        "fanduel": {"available": False, "overUnder": "246.5", "odds": "-108"},
+                        "draftkings": {
+                            "available": True,
+                            "overUnder": "245.5",
+                            "odds": "-110",
+                        },
+                        "fanduel": {
+                            "available": False,
+                            "overUnder": "246.5",
+                            "odds": "-108",
+                        },
                     },
                 },
                 "points-home-game-sp-home": {
@@ -70,7 +78,13 @@ def test_parser_flattens_player_quotes_and_ignores_team_markets():
                     "statEntityID": "home",
                     "betTypeID": "sp",
                     "sideID": "home",
-                    "byBookmaker": {"draftkings": {"available": True, "overUnder": "3.5", "odds": "-110"}},
+                    "byBookmaker": {
+                        "draftkings": {
+                            "available": True,
+                            "overUnder": "3.5",
+                            "odds": "-110",
+                        }
+                    },
                 },
             },
         }
@@ -89,20 +103,37 @@ def test_parser_flattens_player_quotes_and_ignores_team_markets():
 
 def test_parser_reads_anytime_touchdowns_as_over_half_a_touchdown():
     def market(stat, side, books):
-        return {"statID": stat, "playerID": "p1", "periodID": "game", "betTypeID": "yn", "sideID": side,
-                "fairOdds": "+149", "byBookmaker": books}
+        return {
+            "statID": stat,
+            "playerID": "p1",
+            "periodID": "game",
+            "betTypeID": "yn",
+            "sideID": side,
+            "fairOdds": "+149",
+            "byBookmaker": books,
+        }
 
-    events = [{
-        "eventID": "event-1",
-        "status": {"startsAt": "2026-12-13T18:00:00Z"},
-        "players": {"p1": {"name": "Aaron Jones", "teamID": "MINNESOTA_VIKINGS_NFL"}},
-        "odds": {
-            "touchdowns-p1-game-yn-yes": market("touchdowns", "yes", {"draftkings": {"odds": "+135"}}),
-            "touchdowns-p1-game-yn-no": market("touchdowns", "no", {}),
-            "firstTouchdown-p1-game-yn-yes": market("firstTouchdown", "yes", {"draftkings": {"odds": "+600"}}),
-            "receiving_yards-p1-game-yn-yes": market("receiving_yards", "yes", {"draftkings": {"odds": "-300"}}),
-        },
-    }]
+    events = [
+        {
+            "eventID": "event-1",
+            "status": {"startsAt": "2026-12-13T18:00:00Z"},
+            "players": {
+                "p1": {"name": "Aaron Jones", "teamID": "MINNESOTA_VIKINGS_NFL"}
+            },
+            "odds": {
+                "touchdowns-p1-game-yn-yes": market(
+                    "touchdowns", "yes", {"draftkings": {"odds": "+135"}}
+                ),
+                "touchdowns-p1-game-yn-no": market("touchdowns", "no", {}),
+                "firstTouchdown-p1-game-yn-yes": market(
+                    "firstTouchdown", "yes", {"draftkings": {"odds": "+600"}}
+                ),
+                "receiving_yards-p1-game-yn-yes": market(
+                    "receiving_yards", "yes", {"draftkings": {"odds": "-300"}}
+                ),
+            },
+        }
+    ]
 
     props = parse_player_prop_quotes(events)
 

@@ -1,4 +1,5 @@
 """Coordinates ESPN data collection, history persistence, and bet ranking."""
+
 import logging
 import time
 
@@ -25,7 +26,9 @@ def _extract_fpi(entry):
 
 
 class RecommendationService:
-    def __init__(self, client=None, predictor=None, history=None, cache_ttl_seconds=600):
+    def __init__(
+        self, client=None, predictor=None, history=None, cache_ttl_seconds=600
+    ):
         self.client = client or ESPNClient()
         self.predictor = predictor or Predictor()
         self.history = history or HistoryStore()
@@ -45,7 +48,12 @@ class RecommendationService:
         if results and not failed:
             self._recommendation_cache[key] = (now, results)
         else:
-            log.info("Not caching recommendations leagues=%s (empty=%s failed=%s)", key, not results, failed)
+            log.info(
+                "Not caching recommendations leagues=%s (empty=%s failed=%s)",
+                key,
+                not results,
+                failed,
+            )
         return list(results)
 
     def _load_recommendations(self, leagues):
@@ -57,7 +65,10 @@ class RecommendationService:
         for league in leagues:
             raw = self.client.scoreboard(league)
             if raw is None:
-                log.warning("Skipping league history persistence after scoreboard failure league=%s", league)
+                log.warning(
+                    "Skipping league history persistence after scoreboard failure league=%s",
+                    league,
+                )
                 failed = True
                 continue
             league_games = parse_games_from_scoreboard(raw, league)
@@ -69,7 +80,9 @@ class RecommendationService:
         not_found_before = self._not_found_count()
         enrich_games_with_team_stats(self.client, games, cache=self._team_stats_cache)
         if self._not_found_count() != not_found_before:
-            log.warning("Skipping history persistence after ESPN 404 during team stats fetch")
+            log.warning(
+                "Skipping history persistence after ESPN 404 during team stats fetch"
+            )
         else:
             self._persist_history(games)
         failed = failed or self._not_found_count() != not_found_at_start
@@ -80,9 +93,13 @@ class RecommendationService:
 
     def _persist_full_league_stats(self, league, week, fpi_ratings):
         not_found_before = self._not_found_count()
-        league_teams = fetch_all_league_team_stats(self.client, league, cache=self._team_stats_cache)
+        league_teams = fetch_all_league_team_stats(
+            self.client, league, cache=self._team_stats_cache
+        )
         if self._not_found_count() != not_found_before:
-            log.warning("Skipping full-league persistence after ESPN 404 league=%s", league)
+            log.warning(
+                "Skipping full-league persistence after ESPN 404 league=%s", league
+            )
             return
         log.info(
             "Persisting full-league stat snapshot league=%s week=%s (%d team(s))",
@@ -100,18 +117,28 @@ class RecommendationService:
         for game in games:
             self.history.save_game_result(game)
             week = game.week or 0
-            self.history.save_team_stat_snapshot(game.league, game.home_team, week, source="live")
-            self.history.save_team_stat_snapshot(game.league, game.away_team, week, source="live")
+            self.history.save_team_stat_snapshot(
+                game.league, game.home_team, week, source="live"
+            )
+            self.history.save_team_stat_snapshot(
+                game.league, game.away_team, week, source="live"
+            )
 
     def _load_fpi_cache(self, leagues):
         fpi_cache = {}
         for league in leagues:
             raw = self.client.fpi(league)
-            fpi_cache[league] = {
-                entry.get("team", {}).get("id"): _extract_fpi(entry)
-                for entry in raw.get("teams", [])
-            } if raw else {}
-            log.debug("Loaded %d FPI rating(s) for league=%s", len(fpi_cache[league]), league)
+            fpi_cache[league] = (
+                {
+                    entry.get("team", {}).get("id"): _extract_fpi(entry)
+                    for entry in raw.get("teams", [])
+                }
+                if raw
+                else {}
+            )
+            log.debug(
+                "Loaded %d FPI rating(s) for league=%s", len(fpi_cache[league]), league
+            )
         return fpi_cache
 
     def _apply_fpi(self, games, fpi_cache):

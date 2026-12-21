@@ -14,12 +14,26 @@ from sports_bet_analyzer.models import TeamStats
 
 def test_team_differential_features():
     home = TeamStats(
-        team_id="1", name="Home", points_per_game=28, points_allowed_per_game=17,
-        yards_per_play=6.2, yards_allowed_per_play=5.0, turnover_margin=1.2, win_pct=0.75, fpi=8.0,
+        team_id="1",
+        name="Home",
+        points_per_game=28,
+        points_allowed_per_game=17,
+        yards_per_play=6.2,
+        yards_allowed_per_play=5.0,
+        turnover_margin=1.2,
+        win_pct=0.75,
+        fpi=8.0,
     )
     away = TeamStats(
-        team_id="2", name="Away", points_per_game=20, points_allowed_per_game=24,
-        yards_per_play=5.1, yards_allowed_per_play=5.8, turnover_margin=-0.5, win_pct=0.4, fpi=2.0,
+        team_id="2",
+        name="Away",
+        points_per_game=20,
+        points_allowed_per_game=24,
+        yards_per_play=5.1,
+        yards_allowed_per_play=5.8,
+        turnover_margin=-0.5,
+        win_pct=0.4,
+        fpi=2.0,
     )
 
     features = team_differential_features(home, away)
@@ -32,13 +46,20 @@ def test_team_differential_features():
     assert features["win_pct_diff"] == 0.35
     assert features["fpi_diff"] == 6.0
     assert features["home_field"] == 1.0
-    assert team_differential_features(home, away, neutral_site=True)["home_field"] == 0.0
+    assert (
+        team_differential_features(home, away, neutral_site=True)["home_field"] == 0.0
+    )
 
 
 def test_player_prop_features_measure_the_stat_model_against_the_market():
     features = player_prop_hit_features(
-        {"market_over_probability": 0.5, "stat_over_probability": 0.6, "season_avg": 50.0,
-         "last3_avg": 60.0, "opponent_factor": 0.1}
+        {
+            "market_over_probability": 0.5,
+            "stat_over_probability": 0.6,
+            "season_avg": 50.0,
+            "last3_avg": 60.0,
+            "opponent_factor": 0.1,
+        }
     )
 
     assert features["market_logit"] == pytest.approx(0.0)
@@ -50,16 +71,35 @@ def test_player_prop_features_measure_the_stat_model_against_the_market():
 
 
 def test_player_prop_features_need_market_and_stat_inputs():
-    complete = {"market_over_probability": 0.5, "stat_over_probability": 0.6, "season_avg": 5.0, "last3_avg": 5.0}
+    complete = {
+        "market_over_probability": 0.5,
+        "stat_over_probability": 0.6,
+        "season_avg": 5.0,
+        "last3_avg": 5.0,
+    }
     for missing in complete:
         assert player_prop_hit_features({**complete, missing: None}) is None
-    extreme = player_prop_hit_features({**complete, "stat_over_probability": 0.999, "market_over_probability": 0.01})
+    extreme = player_prop_hit_features(
+        {**complete, "stat_over_probability": 0.999, "market_over_probability": 0.01}
+    )
     assert extreme["stat_edge"] == 3.0
 
 
 def test_total_features():
-    home = TeamStats(team_id="1", name="Home", points_per_game=28, points_allowed_per_game=17, yards_per_play=6.2)
-    away = TeamStats(team_id="2", name="Away", points_per_game=20, points_allowed_per_game=24, yards_per_play=5.1)
+    home = TeamStats(
+        team_id="1",
+        name="Home",
+        points_per_game=28,
+        points_allowed_per_game=17,
+        yards_per_play=6.2,
+    )
+    away = TeamStats(
+        team_id="2",
+        name="Away",
+        points_per_game=20,
+        points_allowed_per_game=24,
+        yards_per_play=5.1,
+    )
 
     features = total_features(home, away, over_under=47.5)
 

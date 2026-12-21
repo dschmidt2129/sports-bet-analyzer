@@ -1,4 +1,5 @@
 """Plain data structures shared across the ESPN client, feature engineering, and predictor."""
+
 from dataclasses import dataclass, field
 
 

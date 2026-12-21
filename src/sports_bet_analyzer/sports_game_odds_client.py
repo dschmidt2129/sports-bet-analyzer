@@ -1,4 +1,5 @@
 """Client for SportsGameOdds event and player-prop odds data."""
+
 import logging
 import os
 from datetime import datetime, timezone
@@ -22,14 +23,25 @@ _YES_NO_SIDES = {"yes": "over", "no": "under"}
 
 class SportsGameOddsClient:
     def __init__(self, api_key=None, session=None, timeout=DEFAULT_TIMEOUT):
-        self.api_key = api_key if api_key is not None else os.getenv("SPORTSGAMEODDS_API_KEY")
+        self.api_key = (
+            api_key if api_key is not None else os.getenv("SPORTSGAMEODDS_API_KEY")
+        )
         self.session = session or requests.Session()
         self.timeout = timeout
 
-    def events(self, league_id="NFL", limit=100, finalized=None, starts_after=None, starts_before=None):
+    def events(
+        self,
+        league_id="NFL",
+        limit=100,
+        finalized=None,
+        starts_after=None,
+        starts_before=None,
+    ):
         """Fetch events with odds; an empty list is returned on configuration/API errors."""
         if not self.api_key:
-            log.warning("SPORTSGAMEODDS_API_KEY is not configured; skipping player props")
+            log.warning(
+                "SPORTSGAMEODDS_API_KEY is not configured; skipping player props"
+            )
             return []
 
         params = {
@@ -45,17 +57,28 @@ class SportsGameOddsClient:
         if starts_before is not None:
             params["startsBefore"] = starts_before.isoformat()
 
-        log.info("Started SportsGameOdds odds call league=%s limit=%d", league_id, limit)
+        log.info(
+            "Started SportsGameOdds odds call league=%s limit=%d", league_id, limit
+        )
         try:
-            response = self.session.get(f"{BASE}/events", params=params, timeout=self.timeout)
+            response = self.session.get(
+                f"{BASE}/events", params=params, timeout=self.timeout
+            )
             response.raise_for_status()
             payload = response.json()
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
-            log.warning("SportsGameOdds request failed league=%s status=%s", league_id, status, exc_info=True)
+            log.warning(
+                "SportsGameOdds request failed league=%s status=%s",
+                league_id,
+                status,
+                exc_info=True,
+            )
             return []
         except (requests.RequestException, ValueError):
-            log.warning("SportsGameOdds request failed league=%s", league_id, exc_info=True)
+            log.warning(
+                "SportsGameOdds request failed league=%s", league_id, exc_info=True
+            )
             return []
 
         events = payload.get("data") if isinstance(payload, dict) else None
@@ -65,13 +88,17 @@ class SportsGameOddsClient:
         if not events:
             log.warning("SportsGameOdds returned no events league=%s", league_id)
         else:
-            log.info("SportsGameOdds returned %d event(s) league=%s", len(events), league_id)
+            log.info(
+                "SportsGameOdds returned %d event(s) league=%s", len(events), league_id
+            )
         return events
 
 
 def parse_player_prop_quotes(events, league="nfl", captured_at=None):
     """Flatten SportsGameOdds events into one row per player/side/book quote."""
-    captured_at = captured_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    captured_at = captured_at or datetime.now(timezone.utc).isoformat(
+        timespec="seconds"
+    )
     quotes = []
     for event in events if isinstance(events, list) else []:
         if not isinstance(event, dict):
@@ -82,20 +109,35 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
         if not event_id or not isinstance(players, dict) or not isinstance(odds, dict):
             continue
         team_ids = {
-            side: ((event.get("teams") or {}).get(side) or {}).get("teamID") for side in ("home", "away")
+            side: ((event.get("teams") or {}).get(side) or {}).get("teamID")
+            for side in ("home", "away")
         }
         status = event.get("status") if isinstance(event.get("status"), dict) else {}
-        starts_at = status.get("startsAt") if isinstance(status.get("startsAt"), str) else None
+        starts_at = (
+            status.get("startsAt") if isinstance(status.get("startsAt"), str) else None
+        )
         for odd_id, market in odds.items():
             if not isinstance(market, dict):
                 continue
-            yes_no_line = YES_NO_LINES.get(market.get("statID")) if market.get("betTypeID") == "yn" else None
+            yes_no_line = (
+                YES_NO_LINES.get(market.get("statID"))
+                if market.get("betTypeID") == "yn"
+                else None
+            )
             if market.get("betTypeID") != "ou" and yes_no_line is None:
                 continue
             side_id = str(market.get("sideID", "")).lower()
-            side_id = _YES_NO_SIDES.get(side_id, side_id) if yes_no_line is not None else side_id
+            side_id = (
+                _YES_NO_SIDES.get(side_id, side_id)
+                if yes_no_line is not None
+                else side_id
+            )
             player_id = market.get("playerID") or market.get("statEntityID")
-            if side_id not in {"over", "under"} or not player_id or player_id in _TEAM_ENTITIES:
+            if (
+                side_id not in {"over", "under"}
+                or not player_id
+                or player_id in _TEAM_ENTITIES
+            ):
                 continue
 
             player = players.get(player_id) or {}
@@ -108,11 +150,19 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
             if not isinstance(bookmaker_quotes, dict):
                 continue
             team_id = player.get("teamID")
-            opponent_team_id = next((t for t in team_ids.values() if t and t != team_id), None) if team_id else None
+            opponent_team_id = (
+                next((t for t in team_ids.values() if t and t != team_id), None)
+                if team_id
+                else None
+            )
             for bookmaker_id, bookmaker_quote in bookmaker_quotes.items():
-                if not isinstance(bookmaker_quote, dict) or not bookmaker_quote.get("available", True):
+                if not isinstance(bookmaker_quote, dict) or not bookmaker_quote.get(
+                    "available", True
+                ):
                     continue
-                line = _number(bookmaker_quote.get("overUnder", market.get("bookOverUnder")))
+                line = _number(
+                    bookmaker_quote.get("overUnder", market.get("bookOverUnder"))
+                )
                 if yes_no_line is not None and line is None:
                     line = yes_no_line
                 price = _american_odds(bookmaker_quote.get("odds"))
@@ -137,7 +187,9 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
                         "fair_odds": _american_odds(market.get("fairOdds")),
                         # The line fairOdds is priced at; it may differ from this book's line.
                         "fair_line": (
-                            yes_no_line if yes_no_line is not None else _number(market.get("fairOverUnder"))
+                            yes_no_line
+                            if yes_no_line is not None
+                            else _number(market.get("fairOverUnder"))
                         ),
                         "season_avg": _number(player.get("seasonAvg")),
                         "last3_avg": _number(player.get("last3Avg")),

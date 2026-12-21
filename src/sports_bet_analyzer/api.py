@@ -1,4 +1,5 @@
 """HTTP API for the React and Capacitor client."""
+
 import logging
 import os
 from datetime import datetime, timezone
@@ -117,7 +118,9 @@ app.add_middleware(
 recommendation_service = RecommendationService()
 player_prop_service = PlayerPropService(
     history=recommendation_service.history,
-    stats_provider=PlayerStatsProvider(recommendation_service.client, recommendation_service.history),
+    stats_provider=PlayerStatsProvider(
+        recommendation_service.client, recommendation_service.history
+    ),
 )
 
 
@@ -131,8 +134,8 @@ def get_recommendations(
     league: Annotated[League, Query()] = "all",
 ):
     selected_leagues = LEAGUES if league == "all" else (league,)
-    recommendations: list[PredictionResult] = recommendation_service.load_recommendations(
-        selected_leagues
+    recommendations: list[PredictionResult] = (
+        recommendation_service.load_recommendations(selected_leagues)
     )
     return RecommendationsResponse(
         league=league,
@@ -172,7 +175,9 @@ def get_parlays(
             leg
             for leg in (
                 leg_from_prop(quote)
-                for quote in player_prop_service.ranked_player_props(selected, bookmaker_id="draftkings")
+                for quote in player_prop_service.ranked_player_props(
+                    selected, bookmaker_id="draftkings"
+                )
             )
             if leg is not None
         )
@@ -181,7 +186,10 @@ def get_parlays(
         league=league,
         refreshed_at=datetime.now(timezone.utc),
         parlays_by_legs={
-            leg_count: [_parlay_response(parlay) for parlay in build_parlays(candidates, leg_count, limit)]
+            leg_count: [
+                _parlay_response(parlay)
+                for parlay in build_parlays(candidates, leg_count, limit)
+            ]
             for leg_count in range(MIN_LEGS, MAX_LEGS + 1)
         },
     )
@@ -212,10 +220,13 @@ def _parlay_response(parlay):
 
 
 @app.get("/api/player-props", response_model=PlayerPropsResponse)
-def get_player_props(league: Annotated[Literal["nfl", "college-football"], Query()] = "nfl"):
+def get_player_props(
+    league: Annotated[Literal["nfl", "college-football"], Query()] = "nfl",
+):
     quotes = player_prop_service.ranked_player_props(league)
     return PlayerPropsResponse(
         league=league,
-        refreshed_at=player_prop_service.last_refreshed_at or datetime.now(timezone.utc),
+        refreshed_at=player_prop_service.last_refreshed_at
+        or datetime.now(timezone.utc),
         props=quotes,
     )

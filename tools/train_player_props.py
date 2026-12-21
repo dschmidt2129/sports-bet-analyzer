@@ -14,6 +14,7 @@ Pipeline:
 6. Hold out the most recent games, compare log loss and Brier score with the market, and
    only write model_weights/player_prop.json when the model beats the market on both.
 """
+
 import argparse
 import json
 import logging
@@ -59,15 +60,27 @@ def build_examples(rows, index):
 
     examples, skipped = [], Counter()
     for event_id, event_rows in by_event.items():
-        team_keys = frozenset(normalize_team(r["team_id"]) for r in event_rows if r.get("team_id"))
+        team_keys = frozenset(
+            normalize_team(r["team_id"]) for r in event_rows if r.get("team_id")
+        )
         first_capture = min(parse_time(r["captured_at"]) for r in event_rows)
-        match = index.game_for_event(team_keys, first_capture) if len(team_keys) == 2 else None
+        match = (
+            index.game_for_event(team_keys, first_capture)
+            if len(team_keys) == 2
+            else None
+        )
         if match is None:
             skipped["event_not_matched"] += 1
             continue
         game_id, kickoff = match
-        listed_start = next((parse_time(r["starts_at"]) for r in event_rows if r.get("starts_at")), None)
-        if listed_start and abs((listed_start - kickoff).total_seconds()) > MAX_KICKOFF_DRIFT_HOURS * 3600:
+        listed_start = next(
+            (parse_time(r["starts_at"]) for r in event_rows if r.get("starts_at")), None
+        )
+        if (
+            listed_start
+            and abs((listed_start - kickoff).total_seconds())
+            > MAX_KICKOFF_DRIFT_HOURS * 3600
+        ):
             skipped["event_kickoff_mismatch"] += 1
             continue
 
@@ -75,7 +88,9 @@ def build_examples(rows, index):
         for row in event_rows:
             captured = parse_time(row["captured_at"])
             if captured < kickoff:
-                markets[(row["player_id"], row["stat_id"], row["line"])].append((captured, row))
+                markets[(row["player_id"], row["stat_id"], row["line"])].append(
+                    (captured, row)
+                )
                 by_capture[captured].append(row)
         # Prices per capture across the whole event, so a one-sided line can be priced from
         # the same player's two-sided line captured at the same moment.
@@ -88,9 +103,18 @@ def build_examples(rows, index):
             last_capture = max(captured for captured, _ in market_rows)
             latest = [row for captured, row in market_rows if captured == last_capture]
             if last_capture not in prices:
-                prices[last_capture] = market_over_probabilities(by_capture[last_capture])
+                prices[last_capture] = market_over_probabilities(
+                    by_capture[last_capture]
+                )
             market, derived = prices[last_capture].get(
-                (event_id, player_id, stat_id, latest[0].get("period_id") or "game", line), (None, False)
+                (
+                    event_id,
+                    player_id,
+                    stat_id,
+                    latest[0].get("period_id") or "game",
+                    line,
+                ),
+                (None, False),
             )
             if market is None:
                 skipped["one_sided_market"] += 1
@@ -106,7 +130,9 @@ def build_examples(rows, index):
                 continue
             own_team = normalize_team(team_id)
             opponent = next((k for k in team_keys if k != own_team), None)
-            inputs = prop_inputs(index, player_name, team_id, opponent, stat_id, line, kickoff)
+            inputs = prop_inputs(
+                index, player_name, team_id, opponent, stat_id, line, kickoff
+            )
             if inputs is None:
                 skipped["too_little_history"] += 1
                 continue
@@ -127,7 +153,10 @@ def build_examples(rows, index):
 
     derived_count = sum(1 for e in examples if e["derived"])
     log.info(
-        "Built %d example(s), %d priced from another line; skipped %s", len(examples), derived_count, dict(skipped)
+        "Built %d example(s), %d priced from another line; skipped %s",
+        len(examples),
+        derived_count,
+        dict(skipped),
     )
     return sorted(examples, key=lambda e: e["kickoff"])
 
@@ -149,15 +178,22 @@ def time_split(examples, test_fraction=TEST_FRACTION):
 
 
 def _arrays(examples):
-    X = np.array([[e["features"][name] for name in feat.PLAYER_PROP_FEATURES] for e in examples], dtype=float)
-    offset = np.array([e["features"][feat.PLAYER_PROP_OFFSET] for e in examples], dtype=float)
+    X = np.array(
+        [[e["features"][name] for name in feat.PLAYER_PROP_FEATURES] for e in examples],
+        dtype=float,
+    )
+    offset = np.array(
+        [e["features"][feat.PLAYER_PROP_OFFSET] for e in examples], dtype=float
+    )
     y = np.array([e["label"] for e in examples], dtype=float)
     return X, offset, y
 
 
 def fit(examples, l2=L2):
     X, offset, y = _arrays(examples)
-    model = train_logistic_regression(X, y, feat.PLAYER_PROP_FEATURES, l2=l2, offset=offset)
+    model = train_logistic_regression(
+        X, y, feat.PLAYER_PROP_FEATURES, l2=l2, offset=offset
+    )
     model["offset"] = feat.PLAYER_PROP_OFFSET
     return model
 
@@ -169,13 +205,19 @@ def predict(model, examples):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train the player-prop model from local history.")
+    parser = argparse.ArgumentParser(
+        description="Train the player-prop model from local history."
+    )
     parser.add_argument("--db", default="sports_bet_analyzer.db")
     parser.add_argument("--league", default="nfl", choices=["nfl", "college-football"])
     parser.add_argument("--min-samples", type=int, default=MIN_SAMPLES)
     parser.add_argument("--min-test-samples", type=int, default=MIN_TEST_SAMPLES)
     parser.add_argument("--l2", type=float, default=L2)
-    parser.add_argument("--no-sync", action="store_true", help="Use stored box scores without calling ESPN")
+    parser.add_argument(
+        "--no-sync",
+        action="store_true",
+        help="Use stored box scores without calling ESPN",
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
 
@@ -187,12 +229,20 @@ def main():
     index = PlayerStatsIndex.from_store(store, args.league)
     examples = build_examples(store.player_prop_training_rows(args.league), index)
     if len(examples) < args.min_samples:
-        log.warning("Only %d graded prop(s) available (need %d); skipping training.", len(examples), args.min_samples)
+        log.warning(
+            "Only %d graded prop(s) available (need %d); skipping training.",
+            len(examples),
+            args.min_samples,
+        )
         return
 
     train, test = time_split(examples)
     if len(test) < args.min_test_samples:
-        log.warning("Only %d held-out prop(s) (need %d); skipping training.", len(test), args.min_test_samples)
+        log.warning(
+            "Only %d held-out prop(s) (need %d); skipping training.",
+            len(test),
+            args.min_test_samples,
+        )
         return
 
     held_out = fit(train, l2=args.l2)
@@ -201,17 +251,26 @@ def main():
     model_metrics = evaluate(predict(held_out, test), labels)
     log.info(
         "Held-out %d prop(s) from %s: market log_loss=%.4f brier=%.4f | model log_loss=%.4f brier=%.4f",
-        len(test), test[0]["kickoff"].date(),
-        market_metrics["log_loss"], market_metrics["brier"],
-        model_metrics["log_loss"], model_metrics["brier"],
+        len(test),
+        test[0]["kickoff"].date(),
+        market_metrics["log_loss"],
+        market_metrics["brier"],
+        model_metrics["log_loss"],
+        model_metrics["brier"],
     )
     log.info("Held-out weights: bias=%.4f %s", held_out["bias"], held_out["weights"])
 
     out_path = WEIGHTS_DIR / f"{feat.PLAYER_PROP_BET_TYPE}.json"
     if not beats_market(model_metrics, market_metrics):
-        log.warning("Model does not beat the market on held-out games; not writing %s.", out_path)
+        log.warning(
+            "Model does not beat the market on held-out games; not writing %s.",
+            out_path,
+        )
         if out_path.exists():
-            log.warning("An existing %s is still in use and was not re-validated by this run.", out_path)
+            log.warning(
+                "An existing %s is still in use and was not re-validated by this run.",
+                out_path,
+            )
         return
 
     model = fit(examples, l2=args.l2)

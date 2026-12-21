@@ -17,6 +17,7 @@ Windows Task Scheduler (every 30 minutes, while you are logged on):
       /TR "\"<repo>\\.venv\\Scripts\\pythonw.exe\" \"<repo>\\tools\\capture_props.py\""
     schtasks /Delete /TN "SportsBetAnalyzer Prop Capture" /F
 """
+
 import argparse
 import logging
 import os
@@ -47,14 +48,22 @@ DAILY_GAP_HOURS = 20
 LOOKAHEAD = timedelta(days=7)
 
 
-def capture_reason(kickoffs, last_capture, now, lead_minutes=LEAD_MINUTES,
-                   min_gap_minutes=MIN_GAP_MINUTES, daily_gap_hours=DAILY_GAP_HOURS):
+def capture_reason(
+    kickoffs,
+    last_capture,
+    now,
+    lead_minutes=LEAD_MINUTES,
+    min_gap_minutes=MIN_GAP_MINUTES,
+    daily_gap_hours=DAILY_GAP_HOURS,
+):
     """Why to capture now ("kickoff ..." or "daily baseline"), or None to skip."""
     upcoming = sorted(k for k in kickoffs if now < k <= now + LOOKAHEAD)
     if not upcoming:
         return None
     soon = [k for k in upcoming if k <= now + timedelta(minutes=lead_minutes)]
-    if soon and (last_capture is None or last_capture <= now - timedelta(minutes=min_gap_minutes)):
+    if soon and (
+        last_capture is None or last_capture <= now - timedelta(minutes=min_gap_minutes)
+    ):
         return f"kickoff at {soon[0].isoformat()}"
     if last_capture is None or last_capture <= now - timedelta(hours=daily_gap_hours):
         return "daily baseline"
@@ -69,20 +78,32 @@ def upcoming_kickoffs(espn_client, store, league):
     games = parse_games_from_scoreboard(raw, league)
     for game in games:
         store.save_game_result(game)
-    return [kickoff for game in games if not game.completed and (kickoff := parse_time(game.date))]
+    return [
+        kickoff
+        for game in games
+        if not game.completed and (kickoff := parse_time(game.date))
+    ]
 
 
-def run(leagues, store, espn_client, prop_service, now=None, dry_run=False, **thresholds):
+def run(
+    leagues, store, espn_client, prop_service, now=None, dry_run=False, **thresholds
+):
     """Capture each league whose schedule calls for it; returns {league: reason or None}."""
     now = now or datetime.now(timezone.utc)
     decisions = {}
     for league in leagues:
         kickoffs = upcoming_kickoffs(espn_client, store, league)
         last = store.last_prop_capture(league)
-        reason = capture_reason(kickoffs, parse_time(last) if last else None, now, **thresholds)
+        reason = capture_reason(
+            kickoffs, parse_time(last) if last else None, now, **thresholds
+        )
         decisions[league] = reason
         if reason is None:
-            log.info("Skipping league=%s: no kickoff within the window and captured at %s", league, last)
+            log.info(
+                "Skipping league=%s: no kickoff within the window and captured at %s",
+                league,
+                last,
+            )
             continue
         if dry_run:
             log.info("Would capture league=%s (%s)", league, reason)
@@ -93,23 +114,42 @@ def run(leagues, store, espn_client, prop_service, now=None, dry_run=False, **th
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Capture player-prop snapshots before kickoff.")
+    parser = argparse.ArgumentParser(
+        description="Capture player-prop snapshots before kickoff."
+    )
     parser.add_argument("--db", default=str(ROOT / "sports_bet_analyzer.db"))
-    parser.add_argument("--leagues", nargs="+", default=list(LEAGUE_IDS), choices=list(LEAGUE_IDS))
+    parser.add_argument(
+        "--leagues", nargs="+", default=list(LEAGUE_IDS), choices=list(LEAGUE_IDS)
+    )
     parser.add_argument("--lead-minutes", type=int, default=LEAD_MINUTES)
     parser.add_argument("--min-gap-minutes", type=int, default=MIN_GAP_MINUTES)
     parser.add_argument("--daily-gap-hours", type=int, default=DAILY_GAP_HOURS)
-    parser.add_argument("--dry-run", action="store_true", help="Report decisions without calling SportsGameOdds")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report decisions without calling SportsGameOdds",
+    )
     parser.add_argument("--log-file", default=str(ROOT / "logs" / "capture_props.log"))
     args = parser.parse_args()
 
-    os.chdir(ROOT)  # Task Scheduler starts elsewhere; .env and relative paths live here.
-    handlers = [logging.StreamHandler()] if sys.stderr is not None else []  # pythonw has no console
+    os.chdir(
+        ROOT
+    )  # Task Scheduler starts elsewhere; .env and relative paths live here.
+    handlers = (
+        [logging.StreamHandler()] if sys.stderr is not None else []
+    )  # pythonw has no console
     if args.log_file:
         Path(args.log_file).parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(RotatingFileHandler(args.log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8"))
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        handlers=handlers)
+        handlers.append(
+            RotatingFileHandler(
+                args.log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+            )
+        )
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+    )
 
     store = HistoryStore(args.db)
     run(

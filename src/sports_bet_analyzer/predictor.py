@@ -3,6 +3,7 @@
 Loads regression weights trained offline (see tools/train_offline.py) and scores
 feature dicts produced by features.py.
 """
+
 import json
 import logging
 import math
@@ -32,14 +33,22 @@ class Predictor:
             path = self.weights_dir / f"{bet_type}.json"
             if path.is_file():
                 self._cache[bet_type] = json.loads(path.read_text(encoding="utf-8"))
-                log.info("Loaded trained weights for bet_type=%s from %s", bet_type, path)
+                log.info(
+                    "Loaded trained weights for bet_type=%s from %s", bet_type, path
+                )
             else:
                 self._cache[bet_type] = None
-                log.info("No trained weights found for bet_type=%s at %s", bet_type, path)
+                log.info(
+                    "No trained weights found for bet_type=%s at %s", bet_type, path
+                )
         model = self._cache[bet_type]
         if bet_type == "spread" and model is not None:
-            if not isinstance(model, dict) or not isinstance(model.get("leagues"), dict):
-                raise ValueError("Spread weights must contain a 'leagues' mapping; migrate the legacy model first.")
+            if not isinstance(model, dict) or not isinstance(
+                model.get("leagues"), dict
+            ):
+                raise ValueError(
+                    "Spread weights must contain a 'leagues' mapping; migrate the legacy model first."
+                )
             if not league:
                 log.warning("Cannot select spread weights without a league")
                 return None
@@ -76,5 +85,10 @@ class Predictor:
         for name, weight in model.get("weights", {}).items():
             score += weight * features.get(name, 0.0)
         probability = sigmoid(score)
-        log.debug("Predicted bet_type=%s probability=%.4f features=%s", bet_type, probability, features)
+        log.debug(
+            "Predicted bet_type=%s probability=%.4f features=%s",
+            bet_type,
+            probability,
+            features,
+        )
         return probability

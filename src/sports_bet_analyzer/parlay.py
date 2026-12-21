@@ -8,6 +8,7 @@ Parlays are ranked by expected value rather than raw probability, so heavily jui
 or mispriced legs do not crowd out fairly priced ones, and no leg may appear in more
 than MAX_LEG_REUSE of the returned parlays.
 """
+
 import itertools
 import math
 import random
@@ -97,7 +98,9 @@ def leg_from_recommendation(rec):
         leg.direction = 1 if rec.selection.lower().startswith("over") else -1
     elif rec.bet_type in {"spread", "moneyline"}:
         selection = normalize_team(rec.selection)
-        leg.picked_team = next((t for t in (home, away) if t and selection.startswith(t)), None)
+        leg.picked_team = next(
+            (t for t in (home, away) if t and selection.startswith(t)), None
+        )
         if leg.picked_team is None:
             return None
     return leg
@@ -106,7 +109,12 @@ def leg_from_recommendation(rec):
 def leg_from_prop(quote):
     """Convert a ranked player-prop quote into a leg; None when below the probability bar."""
     probability, odds = quote.get("probability"), quote.get("odds")
-    if odds is None or probability is None or probability < MIN_PROP_PROBABILITY or probability >= 1:
+    if (
+        odds is None
+        or probability is None
+        or probability < MIN_PROP_PROBABILITY
+        or probability >= 1
+    ):
         return None
     team = normalize_team(quote.get("team_id"))
     opponent = normalize_team(quote.get("opponent_team_id"))
@@ -179,7 +187,9 @@ def _standard_samples():
     global _samples
     if _samples is None:
         rng = random.Random(COPULA_SEED)
-        _samples = [[rng.gauss(0, 1) for _ in range(MAX_LEGS)] for _ in range(COPULA_SAMPLES)]
+        _samples = [
+            [rng.gauss(0, 1) for _ in range(MAX_LEGS)] for _ in range(COPULA_SAMPLES)
+        ]
     return _samples
 
 
@@ -189,7 +199,8 @@ def joint_probability(probabilities, correlations):
     lower = None
     for blend in (0.0, 0.25, 0.5, 0.75, 1.0):
         shrunk = [
-            [1.0 if i == j else (1 - blend) * correlations[i][j] for j in range(n)] for i in range(n)
+            [1.0 if i == j else (1 - blend) * correlations[i][j] for j in range(n)]
+            for i in range(n)
         ]
         lower = _cholesky(shrunk)
         if lower is not None:
@@ -224,7 +235,8 @@ def _group_probability(group, cache):
     key = tuple(leg.leg_id for leg in ordered)
     if key not in cache:
         matrix = [
-            [1.0 if a is b else pair_correlation(a, b) for b in ordered] for a in ordered
+            [1.0 if a is b else pair_correlation(a, b) for b in ordered]
+            for a in ordered
         ]
         cache[key] = joint_probability([leg.probability for leg in ordered], matrix)
     return cache[key]
@@ -257,7 +269,9 @@ def build_parlays(legs, leg_count=3, limit=5, max_leg_reuse=MAX_LEG_REUSE):
         raise ValueError(f"leg_count must be between {MIN_LEGS} and {MAX_LEGS}")
     unique = {leg.leg_id: leg for leg in legs}
     pool = sorted(
-        unique.values(), key=lambda leg: (leg_expected_value(leg), leg.probability), reverse=True
+        unique.values(),
+        key=lambda leg: (leg_expected_value(leg), leg.probability),
+        reverse=True,
     )[:MAX_POOL]
 
     cache = {}

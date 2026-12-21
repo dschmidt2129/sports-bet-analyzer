@@ -22,6 +22,7 @@ The fit is L2-regularized on standardized features, with the bias shrunk too, so
 strong penalty returns the market's own price. The strength is picked on the latest
 days of the training games, never on the held-out games.
 """
+
 import argparse
 import json
 import logging
@@ -48,7 +49,12 @@ from sports_bet_analyzer.storage import HistoryStore
 
 log = logging.getLogger(__name__)
 
-WEIGHTS_DIR = Path(__file__).resolve().parents[1] / "src" / "sports_bet_analyzer" / "model_weights"
+WEIGHTS_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "sports_bet_analyzer"
+    / "model_weights"
+)
 
 
 MIN_PRIOR_GAMES = 2
@@ -97,17 +103,30 @@ def team_stats_as_of(history, team_id, before, fpi=None):
         return None
     count = len(games)
     boxed = [g for g in games if g["plays"] and g["opponent_plays"]]
-    turnovers = [g for g in games if g["giveaways"] is not None and g["takeaways"] is not None]
-    wins = sum(1.0 if g["points_for"] > g["points_against"] else 0.5 if g["points_for"] == g["points_against"] else 0.0
-               for g in games)
+    turnovers = [
+        g for g in games if g["giveaways"] is not None and g["takeaways"] is not None
+    ]
+    wins = sum(
+        1.0
+        if g["points_for"] > g["points_against"]
+        else 0.5
+        if g["points_for"] == g["points_against"]
+        else 0.0
+        for g in games
+    )
     return TeamStats(
         team_id=team_id,
         name="",
         points_per_game=sum(g["points_for"] for g in games) / count,
         points_allowed_per_game=sum(g["points_against"] for g in games) / count,
-        yards_per_play=sum(g["yards"] for g in boxed) / sum(g["plays"] for g in boxed) if boxed else 0.0,
+        yards_per_play=sum(g["yards"] for g in boxed) / sum(g["plays"] for g in boxed)
+        if boxed
+        else 0.0,
         yards_allowed_per_play=(
-            sum(g["opponent_yards"] for g in boxed) / sum(g["opponent_plays"] for g in boxed) if boxed else 0.0
+            sum(g["opponent_yards"] for g in boxed)
+            / sum(g["opponent_plays"] for g in boxed)
+            if boxed
+            else 0.0
         ),
         turnover_margin=sum(g["takeaways"] - g["giveaways"] for g in turnovers),
         win_pct=wins / count,
@@ -143,10 +162,18 @@ def sync_closing_odds(espn, store, league):
         try:
             odds = parse_odds_from_core(espn.odds(league, game_id))
         except Exception:
-            log.warning("Closing odds unavailable for game_id=%s; will retry", game_id, exc_info=True)
+            log.warning(
+                "Closing odds unavailable for game_id=%s; will retry",
+                game_id,
+                exc_info=True,
+            )
             continue
         store.save_closing_odds(game_id, odds)
-        if odds is not None and odds.home_spread_odds is not None and odds.away_spread_odds is not None:
+        if (
+            odds is not None
+            and odds.home_spread_odds is not None
+            and odds.away_spread_odds is not None
+        ):
             priced += 1
     log.info("Closing odds: %d of %d game(s) have spread prices", priced, len(pending))
     return priced
@@ -154,7 +181,9 @@ def sync_closing_odds(espn, store, league):
 
 def market_cover_probability(game):
     """No-vig P(home covers) from the stored spread prices, or None without them."""
-    return _paired_market_probability(game.get("home_spread_odds"), game.get("away_spread_odds"))
+    return _paired_market_probability(
+        game.get("home_spread_odds"), game.get("away_spread_odds")
+    )
 
 
 def with_default_market(market):
@@ -167,8 +196,12 @@ class SpreadDataset(NamedTuple):
     X: np.ndarray
     y: np.ndarray  # 1 if the home team covered the closing spread
     kickoffs: list
-    cold_start: np.ndarray  # the recommender's cold-start P(home covers); NaN where it has none
-    market: np.ndarray  # the market's no-vig P(home covers); NaN where the game has no spread prices
+    cold_start: (
+        np.ndarray
+    )  # the recommender's cold-start P(home covers); NaN where it has none
+    market: (
+        np.ndarray
+    )  # the market's no-vig P(home covers); NaN where the game has no spread prices
 
 
 def build_spread_dataset(store, league):
@@ -176,7 +209,11 @@ def build_spread_dataset(store, league):
     rows, labels, kickoffs, cold_start, market = [], [], [], [], []
     games = store.team_game_history(league)
     histories = build_team_histories(games)
-    log.info("Building spread dataset from %d completed game(s) for league=%s", len(games), league)
+    log.info(
+        "Building spread dataset from %d completed game(s) for league=%s",
+        len(games),
+        league,
+    )
     for game in games:
         if game["home_spread"] is None:
             log.debug("Skipping game_id=%s: missing spread", game["game_id"])
@@ -189,16 +226,28 @@ def build_spread_dataset(store, league):
         kickoff = parse_time(game["date"])
         home_id, away_id = game["home_team_id"], game["away_team_id"]
         home = team_stats_as_of(
-            histories[home_id], home_id, kickoff, _snapshot_fpi(store, league, home_id, game["week"])
+            histories[home_id],
+            home_id,
+            kickoff,
+            _snapshot_fpi(store, league, home_id, game["week"]),
         )
         away = team_stats_as_of(
-            histories[away_id], away_id, kickoff, _snapshot_fpi(store, league, away_id, game["week"])
+            histories[away_id],
+            away_id,
+            kickoff,
+            _snapshot_fpi(store, league, away_id, game["week"]),
         )
         if home is None or away is None:
-            log.debug("Skipping game_id=%s: fewer than %d prior game(s)", game["game_id"], MIN_PRIOR_GAMES)
+            log.debug(
+                "Skipping game_id=%s: fewer than %d prior game(s)",
+                game["game_id"],
+                MIN_PRIOR_GAMES,
+            )
             continue
 
-        features = feat.team_differential_features(home, away, neutral_site=bool(game.get("neutral_site")))
+        features = feat.team_differential_features(
+            home, away, neutral_site=bool(game.get("neutral_site"))
+        )
         covered = 1 if cover_margin > 0 else 0
 
         rows.append([features[name] for name in feat.SPREAD_FEATURES])
@@ -209,8 +258,11 @@ def build_spread_dataset(store, league):
         price = market_cover_probability(game)
         market.append(np.nan if price is None else price)
 
-    log.info("Built dataset with %d usable sample(s), %d with spread prices",
-             len(labels), sum(1 for m in market if not np.isnan(m)))
+    log.info(
+        "Built dataset with %d usable sample(s), %d with spread prices",
+        len(labels),
+        sum(1 for m in market if not np.isnan(m)),
+    )
     return SpreadDataset(
         np.array(rows, dtype=float),
         np.array(labels, dtype=float),
@@ -275,7 +327,15 @@ def beats_market(model_metrics, baseline_metrics):
 
 
 def train_logistic_regression(
-    X, y, feature_names, lr=0.05, epochs=2000, l2=0.001, offset=None, standardize=False, l2_bias=0.0
+    X,
+    y,
+    feature_names,
+    lr=0.05,
+    epochs=2000,
+    l2=0.001,
+    offset=None,
+    standardize=False,
+    l2_bias=0.0,
 ):
     """Fit sigmoid(offset + X.w + b); offset is a fixed per-row term (e.g. the market's logit).
 
@@ -284,7 +344,13 @@ def train_logistic_regression(
     l2_bias also shrinks the bias, pulling an over-regularized model to the offset (the market).
     """
     n, d = X.shape
-    log.info("Training logistic regression on %d sample(s), %d feature(s), epochs=%d, l2=%g", n, d, epochs, l2)
+    log.info(
+        "Training logistic regression on %d sample(s), %d feature(s), epochs=%d, l2=%g",
+        n,
+        d,
+        epochs,
+        l2,
+    )
     mean, scale = np.zeros(d), np.ones(d)
     if standardize:
         mean = X.mean(axis=0)
@@ -309,13 +375,18 @@ def train_logistic_regression(
         bias -= lr * grad_b
 
         if epoch % 500 == 0:
-            loss = -np.mean(y * np.log(preds + 1e-9) + (1 - y) * np.log(1 - preds + 1e-9))
+            loss = -np.mean(
+                y * np.log(preds + 1e-9) + (1 - y) * np.log(1 - preds + 1e-9)
+            )
             log.debug("epoch=%d loss=%.4f", epoch, loss)
 
     raw_weights = weights / scale
     raw_bias = bias - float(raw_weights @ mean)
     log.info("Training complete: bias=%.4f", raw_bias)
-    return {"bias": float(raw_bias), "weights": {name: float(w) for name, w in zip(feature_names, raw_weights)}}
+    return {
+        "bias": float(raw_bias),
+        "weights": {name: float(w) for name, w in zip(feature_names, raw_weights)},
+    }
 
 
 # Strengths tried for the spread model, on z-scored features; the largest is effectively "the market".
@@ -323,13 +394,22 @@ SPREAD_L2_GRID = (0.001, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 
 
 def _market_or_coin_flip(market, n):
-    return np.full(n, SPREAD_MARKET_PROBABILITY) if market is None else with_default_market(market)
+    return (
+        np.full(n, SPREAD_MARKET_PROBABILITY)
+        if market is None
+        else with_default_market(market)
+    )
 
 
 def fit_spread(X, y, l2, market=None):
     """Spread fit on top of the market's logit: standardized features, weights and bias shrunk to the market."""
     model = train_logistic_regression(
-        X, y, feat.SPREAD_FEATURES, l2=l2, standardize=True, l2_bias=l2,
+        X,
+        y,
+        feat.SPREAD_FEATURES,
+        l2=l2,
+        standardize=True,
+        l2_bias=l2,
         offset=market_logit(_market_or_coin_flip(market, len(y))),
     )
     model["offset"] = feat.SPREAD_OFFSET
@@ -357,11 +437,17 @@ def select_spread_l2(X, y, kickoffs, market=None, grid=SPREAD_L2_GRID):
     scores = {}
     for l2 in grid:
         model = fit_spread(X[fit_idx], y[fit_idx], l2, market[fit_idx])
-        scores[l2] = evaluate(spread_probability(model, X[val_idx], market[val_idx]), y[val_idx])["log_loss"]
-    best = min(scores, key=lambda l2: (scores[l2], -l2))  # ties go to the stronger penalty
+        scores[l2] = evaluate(
+            spread_probability(model, X[val_idx], market[val_idx]), y[val_idx]
+        )["log_loss"]
+    best = min(
+        scores, key=lambda l2: (scores[l2], -l2)
+    )  # ties go to the stronger penalty
     log.info(
         "L2 validation log loss on %d game(s): %s -> l2=%g",
-        len(val_idx), ", ".join(f"{l2:g}={loss:.4f}" for l2, loss in scores.items()), best,
+        len(val_idx),
+        ", ".join(f"{l2:g}={loss:.4f}" for l2, loss in scores.items()),
+        best,
     )
     return best, scores
 
@@ -376,17 +462,23 @@ def held_out_metrics(model, X, y, cold_start, market):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train offline betting models from local ESPN history.")
+    parser = argparse.ArgumentParser(
+        description="Train offline betting models from local ESPN history."
+    )
     parser.add_argument("--db", default="sports_bet_analyzer.db")
     parser.add_argument("--league", default="nfl", choices=["nfl", "college-football"])
     parser.add_argument("--min-samples", type=int, default=50)
     parser.add_argument("--min-test-samples", type=int, default=MIN_TEST_SAMPLES)
     parser.add_argument(
-        "--l2", type=float, default=None,
+        "--l2",
+        type=float,
+        default=None,
         help="L2 strength on standardized features; by default chosen on a validation split of the training games",
     )
     parser.add_argument(
-        "--no-sync", action="store_true", help="Use stored box scores and closing odds without calling ESPN"
+        "--no-sync",
+        action="store_true",
+        help="Use stored box scores and closing odds without calling ESPN",
     )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
@@ -395,7 +487,9 @@ def main():
 
     WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = WEIGHTS_DIR / "spread.json"
-    models = _load_spread_models(out_path)  # Fails before training if the file needs migrating.
+    models = _load_spread_models(
+        out_path
+    )  # Fails before training if the file needs migrating.
 
     store = HistoryStore(args.db)
     if not args.no_sync:
@@ -407,40 +501,70 @@ def main():
     market = with_default_market(quoted)
 
     if len(y) < args.min_samples:
-        log.warning("Only %d labeled game(s) available (need %d); skipping training.", len(y), args.min_samples)
-        log.warning("Run the app for more weeks to accumulate history, or seed historical data manually.")
+        log.warning(
+            "Only %d labeled game(s) available (need %d); skipping training.",
+            len(y),
+            args.min_samples,
+        )
+        log.warning(
+            "Run the app for more weeks to accumulate history, or seed historical data manually."
+        )
         return
 
     train, test = time_split_indices(kickoffs)
     if len(test) < args.min_test_samples:
-        log.warning("Only %d held-out game(s) (need %d); skipping training.", len(test), args.min_test_samples)
+        log.warning(
+            "Only %d held-out game(s) (need %d); skipping training.",
+            len(test),
+            args.min_test_samples,
+        )
         return
 
     if args.l2 is None:
-        l2, _ = select_spread_l2(X[train], y[train], [kickoffs[i] for i in train], market[train])
+        l2, _ = select_spread_l2(
+            X[train], y[train], [kickoffs[i] for i in train], market[train]
+        )
     else:
         l2 = args.l2
     held_out = fit_spread(X[train], y[train], l2, market[train])
-    scores = held_out_metrics(held_out, X[test], y[test], cold_start[test], market[test])
-    market_metrics, cold_start_metrics, model_metrics = scores["market"], scores["cold_start"], scores["model"]
+    scores = held_out_metrics(
+        held_out, X[test], y[test], cold_start[test], market[test]
+    )
+    market_metrics, cold_start_metrics, model_metrics = (
+        scores["market"],
+        scores["cold_start"],
+        scores["model"],
+    )
     log.info(
         "Held-out %d game(s) from %s (as the recommender would show them): "
         "market log_loss=%.4f brier=%.4f | cold start log_loss=%.4f brier=%.4f (%d with an estimate) | "
         "model log_loss=%.4f brier=%.4f",
-        len(test), kickoffs[test[0]].date(),
-        market_metrics["log_loss"], market_metrics["brier"],
-        cold_start_metrics["log_loss"], cold_start_metrics["brier"], int(np.sum(~np.isnan(cold_start[test]))),
-        model_metrics["log_loss"], model_metrics["brier"],
+        len(test),
+        kickoffs[test[0]].date(),
+        market_metrics["log_loss"],
+        market_metrics["brier"],
+        cold_start_metrics["log_loss"],
+        cold_start_metrics["brier"],
+        int(np.sum(~np.isnan(cold_start[test]))),
+        model_metrics["log_loss"],
+        model_metrics["brier"],
     )
     if not beats_market(model_metrics, market_metrics):
-        log.info("The model does not beat the market price it adjusts; it is compared with cold start, which "
-                 "the app would otherwise use.")
+        log.info(
+            "The model does not beat the market price it adjusts; it is compared with cold start, which "
+            "the app would otherwise use."
+        )
 
     if not beats_market(model_metrics, cold_start_metrics):
-        log.warning("Model does not beat cold start on held-out games; league=%s will use cold start.", args.league)
+        log.warning(
+            "Model does not beat cold start on held-out games; league=%s will use cold start.",
+            args.league,
+        )
         if models["leagues"].pop(args.league, None) is not None:
             out_path.write_text(json.dumps(models, indent=2), encoding="utf-8")
-            log.warning("Removed the previous league=%s model from %s.", args.league, out_path)
+            log.warning(
+                "Removed the previous league=%s model from %s.", args.league, out_path
+            )
         return
 
     model = fit_spread(X, y, l2, market)
@@ -456,7 +580,12 @@ def main():
     }
     models["leagues"][args.league] = model
     out_path.write_text(json.dumps(models, indent=2), encoding="utf-8")
-    log.info("Wrote %s model for league=%s trained on %d game(s).", out_path, args.league, len(y))
+    log.info(
+        "Wrote %s model for league=%s trained on %d game(s).",
+        out_path,
+        args.league,
+        len(y),
+    )
 
 
 def _load_spread_models(path):
