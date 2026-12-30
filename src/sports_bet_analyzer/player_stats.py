@@ -603,14 +603,15 @@ class PlayerStatsIndex:
         """How much more (positive) or less of this stat the opponent allows than an average team."""
         if not opponent_key:
             return 0.0
-        series = self._allowed.get((opponent_key, stat_id)) or next(
-            (
+        series = self._allowed.get((opponent_key, stat_id))
+        if series is None:
+            matches = [
                 s
                 for (team, sid), s in self._allowed.items()
                 if sid == stat_id and _team_match(team, opponent_key)
-            ),
-            None,
-        )
+            ]
+            # "iowa" fits both Iowa and Iowa State; stay neutral rather than guess.
+            series = matches[0] if len(matches) == 1 else None
         league = self._league.get(stat_id)
         if series is None or league is None:
             return 0.0

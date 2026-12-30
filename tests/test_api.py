@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi.testclient import TestClient
 
 from sports_bet_analyzer import api
@@ -169,7 +171,7 @@ def test_parlays_endpoint_combines_game_picks_and_props(monkeypatch):
     parlay = body["parlays_by_legs"]["2"][0]
     assert parlay["leg_count"] == 2
     assert {leg["source"] for leg in parlay["legs"]} == {"game", "prop"}
-    assert parlay["has_correlated_legs"] is False
+    assert "expected_value" in parlay
     assert 0 < parlay["probability"] < 1
     assert parlay["notes"]
 
@@ -188,3 +190,29 @@ def test_parlays_endpoint_returns_empty_lists_without_enough_legs(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["parlays_by_legs"] == {"2": [], "3": [], "4": []}
+
+
+def test_responses_report_when_the_data_was_loaded(monkeypatch):
+    picks_at = datetime(2026, 12, 1, 12, 5, tzinfo=timezone.utc)
+    props_at = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        api.recommendation_service, "load_recommendations", lambda leagues: []
+    )
+    monkeypatch.setattr(
+        api.player_prop_service,
+        "ranked_player_props",
+        lambda league, bookmaker_id=None: [],
+    )
+    monkeypatch.setattr(
+        api.recommendation_service, "refreshed_at", {("nfl",): picks_at}
+    )
+    monkeypatch.setattr(api.player_prop_service, "refreshed_at", {"nfl": props_at})
+    client = TestClient(api.app)
+
+    def refreshed(path):
+        value = client.get(f"/api/{path}?league=nfl").json()["refreshed_at"]
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    assert refreshed("recommendations") == picks_at
+    assert refreshed("player-props") == props_at
+    assert refreshed("parlays") == props_at  # the older of its two sources

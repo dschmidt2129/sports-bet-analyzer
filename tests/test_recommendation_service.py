@@ -1,3 +1,5 @@
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -94,12 +96,12 @@ def test_successful_non_empty_recommendations_are_cached_per_league_set_until_tt
     assert len(calls) == 3
 
 
-def test_empty_recommendations_are_not_cached():
-    service, calls = _service_with_loader([[], ["pick"], ["pick"]], [False] * 3)
+def test_empty_recommendations_are_cached_unless_the_load_failed():
+    service, calls = _service_with_loader([[], [], ["pick"]], [True, False, False])
 
+    assert service.load_recommendations(["nfl"]) == []  # failed: tried again
     assert service.load_recommendations(["nfl"]) == []
-    assert service.load_recommendations(["nfl"]) == ["pick"]
-    assert service.load_recommendations(["nfl"]) == ["pick"]
+    assert service.load_recommendations(["nfl"]) == []
     assert len(calls) == 2
 
 
@@ -160,9 +162,6 @@ class StatsClient(FailedScoreboardClient):
     def teams(self, league):
         return {}
 
-    def odds(self, league, event_id):
-        return {}
-
     def team_statistics(self, league, team_id):
         if self.down:
             self.request_failure_count += 1
@@ -207,3 +206,37 @@ def test_team_stats_are_fetched_again_after_a_day(monkeypatch):
     assert service.load_recommendations(["nfl"]) == [28.0]
     service._team_stats_cached_at -= recommendation_service.TEAM_STATS_TTL_SECONDS
     assert service.load_recommendations(["nfl"]) == [31.0]
+
+
+def test_overlapping_requests_share_one_load():
+    service, calls = _service_with_loader([["pick"]] * 3, [False] * 3)
+    load = service._load_recommendations
+
+    def slow_load(leagues):
+        time.sleep(0.1)
+        return load(leagues)
+
+    service._load_recommendations = slow_load
+    threads = [
+        threading.Thread(target=service.load_recommendations, args=(["nfl"],))
+        for _ in range(3)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(calls) == 1
+
+
+def test_refresh_time_only_moves_on_a_real_load():
+    service, _ = _service_with_loader([["pick"]] * 2, [False] * 2)
+    service.load_recommendations(["nfl"])
+    first = service.refreshed_at[("nfl",)]
+
+    service.load_recommendations(["nfl"])  # served from the cache
+    assert service.refreshed_at[("nfl",)] is first
+
+    service.cache_ttl_seconds = 0
+    service.load_recommendations(["nfl"])
+    assert service.refreshed_at[("nfl",)] is not first

@@ -55,9 +55,8 @@ Then replace the blank `SPORTSGAMEODDS_API_KEY` value in `.env`. An environment
 variable already set by the shell takes precedence over the file.
 
 Player-prop responses are cached for ten minutes to match the free tier's update
-cadence and reduce API usage. Quotes are saved with capture timestamps; only
-settled rows with the required player-stat features are returned by the
-training-data query.
+cadence and reduce API usage. Full-game quotes are saved with capture timestamps
+for training; quarter and half quotes are not stored.
 
 ## Suggested parlays
 
@@ -78,6 +77,8 @@ Player-prop probabilities are checked against the market before use:
 - Only full-game props are ranked by default; quarter and half props are
   labelled with their period when included.
 - No leg appears in more than two of the returned parlays.
+- Parlays with a negative expected value are still listed; the UI shows the
+  expected gain or loss on each card.
 
 - Suggested parlays only combine legs from different games to avoid same-game
   combinations DraftKings may reject; combined odds are the product of the legs'
@@ -219,7 +220,7 @@ box scores at most every six hours and applies the model to full-game props.
 Training only sees snapshots that were saved, and the useful one is the last
 before kickoff. `tools/capture_props.py` checks ESPN's schedule, which is free.
 It calls SportsGameOdds only when a game kicks off within 45 minutes (once per
-kickoff slot), or once a day when games are within a week. Run it every 30
+kickoff slot), or once a day while games remain in the current week. Run it every 30
 minutes, for example with Windows Task Scheduler:
 
 ```powershell

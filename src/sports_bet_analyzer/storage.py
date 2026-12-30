@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS team_stat_snapshots (
     PRIMARY KEY (league, team_id, as_of_week)
 );
 
+-- season_avg, last3_avg, opponent_defense_ypp_allowed, actual_value and over_hit are no
+-- longer written.
 CREATE TABLE IF NOT EXISTS player_prop_snapshots (
     event_id TEXT NOT NULL,
     league TEXT NOT NULL,
@@ -251,15 +253,6 @@ class HistoryStore:
             )
             conn.commit()
 
-    def completed_games(self, league):
-        with closing(sqlite3.connect(self.db_path)) as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(
-                "SELECT * FROM games WHERE league = ? AND completed = 1", (league,)
-            ).fetchall()
-            log.debug("Loaded %d completed game(s) for league=%s", len(rows), league)
-            return [dict(row) for row in rows]
-
     def team_stat_snapshot(self, league, team_id, after, before, source=None):
         """The newest snapshot captured in [after, before), both UTC datetimes.
 
@@ -292,31 +285,19 @@ class HistoryStore:
                 )
             return dict(row) if row else None
 
-    def save_player_prop_snapshot(self, prop):
-        """Save one bookmaker quote and its available model features/outcome."""
-        actual_value = prop.get("actual_value")
-        line = prop.get("line")
-        side_id = prop["side_id"]
-        over_hit = None
-        if actual_value is not None and line is not None and actual_value != line:
-            if side_id == "over":
-                over_hit = int(actual_value > line)
-            elif side_id == "under":
-                over_hit = int(actual_value < line)
-
+    def save_player_prop_snapshots(self, props):
+        """Save bookmaker quotes in one transaction."""
         with closing(sqlite3.connect(self.db_path)) as conn:
-            conn.execute(
+            conn.executemany(
                 """
                 INSERT INTO player_prop_snapshots (
                     event_id, league, odd_id, player_id, player_name, team_id, opponent_team_id,
                     stat_id, period_id, side_id, bookmaker_id, line, odds, fair_odds, fair_line,
-                    season_avg, last3_avg, opponent_defense_ypp_allowed,
-                    actual_value, over_hit, source, starts_at, captured_at
+                    source, starts_at, captured_at
                 ) VALUES (
                     :event_id, :league, :odd_id, :player_id, :player_name, :team_id, :opponent_team_id,
                     :stat_id, :period_id, :side_id, :bookmaker_id, :line, :odds, :fair_odds, :fair_line,
-                    :season_avg, :last3_avg, :opponent_defense_ypp_allowed,
-                    :actual_value, :over_hit, :source, :starts_at, COALESCE(:captured_at, CURRENT_TIMESTAMP)
+                    :source, :starts_at, COALESCE(:captured_at, CURRENT_TIMESTAMP)
                 )
                 ON CONFLICT(event_id, odd_id, bookmaker_id, captured_at) DO UPDATE SET
                     line=excluded.line,
@@ -324,29 +305,19 @@ class HistoryStore:
                     fair_odds=excluded.fair_odds,
                     fair_line=excluded.fair_line,
                     opponent_team_id=COALESCE(excluded.opponent_team_id, player_prop_snapshots.opponent_team_id),
-                    starts_at=COALESCE(excluded.starts_at, player_prop_snapshots.starts_at),
-                    season_avg=COALESCE(excluded.season_avg, player_prop_snapshots.season_avg),
-                    last3_avg=COALESCE(excluded.last3_avg, player_prop_snapshots.last3_avg),
-                    opponent_defense_ypp_allowed=COALESCE(
-                        excluded.opponent_defense_ypp_allowed,
-                        player_prop_snapshots.opponent_defense_ypp_allowed
-                    ),
-                    actual_value=COALESCE(excluded.actual_value, player_prop_snapshots.actual_value),
-                    over_hit=COALESCE(excluded.over_hit, player_prop_snapshots.over_hit)
+                    starts_at=COALESCE(excluded.starts_at, player_prop_snapshots.starts_at)
                 """,
-                {
-                    "opponent_team_id": None,
-                    "fair_line": None,
-                    "starts_at": None,
-                    "season_avg": None,
-                    "last3_avg": None,
-                    "opponent_defense_ypp_allowed": None,
-                    "actual_value": None,
-                    **prop,
-                    "over_hit": over_hit,
-                    "source": prop.get("source", "sportsgameodds"),
-                    "captured_at": prop.get("captured_at"),
-                },
+                [
+                    {
+                        "opponent_team_id": None,
+                        "fair_line": None,
+                        "starts_at": None,
+                        "source": "sportsgameodds",
+                        "captured_at": None,
+                        **prop,
+                    }
+                    for prop in props
+                ],
             )
             conn.commit()
 

@@ -529,3 +529,42 @@ def test_ladder_prices_two_plus_touchdowns_from_the_anytime_price():
 
     assert two_plus == pytest.approx(1 - math.exp(-rate) * (1 + rate), abs=1e-6)
     assert ladder_over_probability("passing_longestCompletion", 30.5, 0.5, 35.5) is None
+
+
+def test_opponent_factor_is_neutral_when_a_short_name_fits_several_teams():
+    kickoff = datetime(2026, 10, 10, 18, tzinfo=timezone.utc)
+
+    def index(*defenses):
+        appearances, stats = [], []
+        for team, yards in (*defenses, ("baylorbears", 100.0)):
+            for week in range(2):
+                game_id = f"{team}-{week}"
+                appearances.append(
+                    {
+                        "game_id": game_id,
+                        "athlete_id": "1",
+                        "player_name": "Runner",
+                        "game_date": f"2026-09-{10 + 7 * week}T18:00Z",
+                        "team_key": "offense",
+                        "opponent_key": team,
+                    }
+                )
+                stats.append(
+                    {
+                        "game_id": game_id,
+                        "athlete_id": "1",
+                        "stat_id": "rushing_yards",
+                        "value": yards,
+                    }
+                )
+        return PlayerStatsIndex(appearances, stats)
+
+    def factor(idx, opponent):
+        return idx.profile("Runner", "rushing_yards", kickoff, opponent_key=opponent)[
+            "opponent_factor"
+        ]
+
+    both = index(("iowastatecyclones", 200.0), ("iowahawkeyes", 60.0))
+    assert factor(both, "iowa") == 0.0
+    assert factor(both, "iowastate") > 0
+    assert factor(index(("iowahawkeyes", 60.0)), "iowa") < 0

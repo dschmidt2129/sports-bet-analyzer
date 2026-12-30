@@ -23,7 +23,7 @@ def test_captures_once_per_kickoff_window():
 
 
 def test_daily_baseline_when_games_are_days_away():
-    later = NOW + timedelta(days=3)
+    later = NOW + timedelta(days=2)
 
     assert capture_props.capture_reason([later], None, NOW) == "daily baseline"
     assert (
@@ -31,6 +31,19 @@ def test_daily_baseline_when_games_are_days_away():
         == "daily baseline"
     )
     assert capture_props.capture_reason([later], NOW - timedelta(hours=5), NOW) is None
+
+
+def test_games_after_the_current_week_wait_until_their_prices_can_be_loaded():
+    # Props are loaded up to Wednesday 08:00 UTC; ESPN shows the next week hours earlier.
+    thursday_game = datetime(2027, 1, 1, 1, 15, tzinfo=timezone.utc)
+    week_end = datetime(2026, 12, 30, 8, tzinfo=timezone.utc)
+
+    before = week_end - timedelta(minutes=1)
+    assert capture_props.capture_reason([thursday_game], None, before) is None
+    assert (
+        capture_props.capture_reason([thursday_game], None, week_end)
+        == "daily baseline"
+    )
 
 
 def test_no_capture_without_upcoming_games():

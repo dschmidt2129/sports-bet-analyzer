@@ -108,6 +108,10 @@ function ParlayCard({ parlay, index }: { parlay: Parlay; index: number }) {
         <span>Combined odds</span>
         <strong>{formatOdds(parlay.american_odds)}</strong>
       </div>
+      <div className="pick-footer">
+        <span>{parlay.expected_value < 0 ? "Expected loss per bet" : "Expected gain per bet"}</span>
+        <strong>{Math.abs(parlay.expected_value * 100).toFixed(1)}% of stake</strong>
+      </div>
     </article>
   );
 }
@@ -425,6 +429,7 @@ export default function App() {
           <div className="message-panel empty-panel">
             <span className="empty-icon"><Activity size={21} /></span>
             <strong>No high-confidence picks yet</strong>
+            <p>A pick needs 65% confidence and a 4% edge over the market.</p>
             <p>Try another league or check back when this week’s games are available.</p>
           </div>
         )}

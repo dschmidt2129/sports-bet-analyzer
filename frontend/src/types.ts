@@ -59,7 +59,6 @@ export interface Parlay {
   decimal_odds: number;
   american_odds: number;
   expected_value: number;
-  has_correlated_legs: boolean;
   notes: string[];
 }
 

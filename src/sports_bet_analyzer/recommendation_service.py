@@ -1,6 +1,7 @@
 """Coordinates ESPN data collection, history persistence, and bet ranking."""
 
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -8,7 +9,6 @@ from sports_bet_analyzer.espn_client import (
     ESPNClient,
     enrich_games_with_team_stats,
     fetch_all_league_team_stats,
-    fill_missing_odds,
     parse_games_from_scoreboard,
 )
 from sports_bet_analyzer.player_stats import parse_time
@@ -45,26 +45,27 @@ class RecommendationService:
         self._team_stats_cache = {}
         self._team_stats_cached_at = time.monotonic()
         self._recommendation_cache = {}
+        self.refreshed_at = {}  # leagues tuple -> when its picks were last loaded
+        self._lock = threading.Lock()
 
     def load_recommendations(self, leagues):
         """Rank bets for the leagues, reusing results fetched within the cache TTL."""
         key = tuple(leagues)
-        now = time.monotonic()
-        cached = self._recommendation_cache.get(key)
-        if cached and now - cached[0] < self.cache_ttl_seconds:
-            log.debug("Serving cached recommendations leagues=%s", key)
-            return list(cached[1])
-        results, failed = self._load_recommendations(leagues)
-        if results and not failed:
-            self._recommendation_cache[key] = (now, results)
-        else:
-            log.info(
-                "Not caching recommendations leagues=%s (empty=%s failed=%s)",
-                key,
-                not results,
-                failed,
-            )
-        return list(results)
+        with self._lock:  # overlapping requests wait for one load instead of repeating it
+            now = time.monotonic()
+            cached = self._recommendation_cache.get(key)
+            if cached and now - cached[0] < self.cache_ttl_seconds:
+                log.debug("Serving cached recommendations leagues=%s", key)
+                return list(cached[1])
+            results, failed = self._load_recommendations(leagues)
+            self.refreshed_at[key] = datetime.now(timezone.utc)
+            if not failed:
+                self._recommendation_cache[key] = (now, results)
+            else:
+                log.info(
+                    "Not caching recommendations after a failed load leagues=%s", key
+                )
+            return list(results)
 
     def _load_recommendations(self, leagues):
         """Return (ranked results, whether any ESPN request failed)."""
@@ -130,7 +131,6 @@ class RecommendationService:
 
     def _persist_history(self, games):
         log.debug("Persisting history for %d game(s)", len(games))
-        fill_missing_odds(self.client, [game for game in games if game.completed])
         for game in games:
             self.history.save_game_result(game)
             week = game.week or 0

@@ -1,5 +1,4 @@
 requests
-python-dotenv
 fastapi>=0.115,<1
 python-dotenv>=1.0,<2
 uvicorn>=0.30,<1

@@ -195,12 +195,6 @@ def parse_player_prop_quotes(events, league="nfl", captured_at=None):
                             if yes_no_line is not None
                             else _number(market.get("fairOverUnder"))
                         ),
-                        "season_avg": _number(player.get("seasonAvg")),
-                        "last3_avg": _number(player.get("last3Avg")),
-                        "opponent_defense_ypp_allowed": _number(
-                            player.get("opponentDefenseYardsPerPlayAllowed")
-                        ),
-                        "actual_value": _number(market.get("score")),
                         "starts_at": starts_at,
                         "captured_at": captured_at,
                     }

@@ -29,7 +29,7 @@ TOTAL_LOGISTIC_SCALE = {"nfl": 8.0, "college-football": 10.0}
 def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
     results = []
 
-    spread_features = feat.team_differential_features(
+    spread_inputs = feat.team_differential_features(
         game.home_team,
         game.away_team,
         neutral_site=getattr(game, "neutral_site", False),
@@ -38,7 +38,6 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
         game.odds.home_spread_odds if game.odds else None,
         game.odds.away_spread_odds if game.odds else None,
     )
-    spread_inputs = dict(spread_features)
     if market_spread_prob is not None:
         spread_inputs[feat.SPREAD_OFFSET] = feat.logit(market_spread_prob)
     spread_model_prob = predictor.predict_probability(
@@ -76,14 +75,11 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
         game.odds.home_moneyline if game.odds else None,
         game.odds.away_moneyline if game.odds else None,
     )
-    moneyline_model_prob = predictor.predict_probability("moneyline", spread_features)
-    moneyline_is_model = moneyline_model_prob is not None
-    if not moneyline_is_model:
-        margin = _projected_home_margin(game)
-        moneyline_model_prob = (
-            sigmoid(margin / _margin_scale(game)) if margin is not None else None
-        )
-    moneyline_prob = _market_blend(moneyline_model_prob, market_moneyline_prob)
+    margin = _projected_home_margin(game)
+    moneyline_estimate = (
+        sigmoid(margin / _margin_scale(game)) if margin is not None else None
+    )
+    moneyline_prob = _market_blend(moneyline_estimate, market_moneyline_prob)
     if _meets_recommendation_bar(moneyline_prob, market_moneyline_prob, threshold):
         results.append(
             _build_result(
@@ -91,23 +87,18 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
                 "moneyline",
                 _moneyline_selection(game, moneyline_prob),
                 moneyline_prob,
-                moneyline_is_model,
+                False,
                 _moneyline_odds(game, moneyline_prob),
             )
         )
 
     if game.odds and game.odds.over_under is not None:
-        total_feats = feat.total_features(
-            game.home_team, game.away_team, game.odds.over_under
-        )
         market_total_prob = _paired_market_probability(
             game.odds.over_odds, game.odds.under_odds
         )
-        total_model_prob = predictor.predict_probability("total", total_feats)
-        total_is_model = total_model_prob is not None
-        if not total_is_model:
-            total_model_prob = _cold_start_total_probability(game)
-        total_prob = _market_blend(total_model_prob, market_total_prob)
+        total_prob = _market_blend(
+            _cold_start_total_probability(game), market_total_prob
+        )
         if _meets_recommendation_bar(total_prob, market_total_prob, threshold):
             results.append(
                 _build_result(
@@ -115,7 +106,7 @@ def recommend_for_game(game, predictor, threshold=HIGH_CONFIDENCE_THRESHOLD):
                     "total",
                     _total_selection(game, total_prob),
                     total_prob,
-                    total_is_model,
+                    False,
                     _total_odds(game, total_prob),
                 )
             )
@@ -226,19 +217,11 @@ def _meets_recommendation_bar(probability, market_probability, threshold):
 
 
 def _paired_market_probability(selected_odds, opposing_odds):
-    selected_probability = _american_implied_probability(selected_odds)
-    opposing_probability = _american_implied_probability(opposing_odds)
+    selected_probability = feat.american_to_probability(selected_odds)
+    opposing_probability = feat.american_to_probability(opposing_odds)
     if selected_probability is None or opposing_probability is None:
         return None
     return selected_probability / (selected_probability + opposing_probability)
-
-
-def _american_implied_probability(odds):
-    if odds is None or odds == 0:
-        return None
-    if odds < 0:
-        return -odds / (-odds + 100)
-    return 100 / (odds + 100)
 
 
 def _spread_selection(game, prob):

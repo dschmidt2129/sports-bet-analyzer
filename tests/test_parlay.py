@@ -8,10 +8,8 @@ from sports_bet_analyzer.parlay import (
     american_to_decimal,
     build_parlays,
     decimal_to_american,
-    joint_probability,
     leg_from_prop,
     leg_from_recommendation,
-    pair_correlation,
 )
 
 
@@ -67,16 +65,12 @@ def test_odds_conversions_round_trip():
     assert decimal_to_american(1.5) == -200
 
 
-def test_leg_from_recommendation_requires_odds_and_identifies_team():
+def test_leg_from_recommendation_requires_odds_and_identifies_teams():
     assert leg_from_recommendation(rec("g1", "total", "Over 47.5", 0.7, None)) is None
     leg = leg_from_recommendation(
         rec("g1", "spread", "Kansas City Chiefs -3.5", 0.7, -110)
     )
-    assert leg.picked_team == "kansascitychiefs"
-    assert (
-        leg_from_recommendation(rec("g1", "total", "Under 47.5", 0.7, -110)).direction
-        == -1
-    )
+    assert leg.teams == {"kansascitychiefs", "buffalobills"}
 
 
 def test_leg_from_prop_filters_low_probability_and_missing_odds():
@@ -85,43 +79,7 @@ def test_leg_from_prop_filters_low_probability_and_missing_odds():
         leg_from_prop({**prop("mahomes", "passing_yards", "over", 0.7), "odds": None})
         is None
     )
-    assert leg_from_prop(prop("mahomes", "passing_yards", "over", 0.7)).direction == 1
-
-
-def test_pair_correlation_excludes_contradictions_and_signs_by_direction():
-    spread = leg_from_recommendation(
-        rec("g1", "spread", "Kansas City Chiefs -3.5", 0.7, -110)
-    )
-    other_ml = leg_from_recommendation(
-        rec("g1", "moneyline", "Buffalo Bills to win", 0.7, 150)
-    )
-    same_ml = leg_from_recommendation(
-        rec("g1", "moneyline", "Kansas City Chiefs to win", 0.7, -150)
-    )
-    assert pair_correlation(spread, other_ml) is None
-    assert pair_correlation(spread, same_ml) > 0
-
-    over = leg_from_recommendation(rec("g1", "total", "Over 47.5", 0.7, -110))
-    over_prop = leg_from_prop(prop("kelce", "receiving_yards", "over", 0.7))
-    under_prop = leg_from_prop(prop("kelce", "receiving_yards", "under", 0.7))
-    assert pair_correlation(over, over_prop) > 0
-    assert pair_correlation(over, under_prop) < 0
-
-    same_stat = leg_from_prop(prop("kelce", "receiving_yards", "over", 0.7))
-    assert pair_correlation(over_prop, same_stat) is None
-
-
-def test_joint_probability_reflects_correlation():
-    independent = joint_probability([0.7, 0.7], [[1, 0], [0, 1]])
-    positive = joint_probability([0.7, 0.7], [[1, 0.7], [0.7, 1]])
-    negative = joint_probability([0.7, 0.7], [[1, -0.7], [-0.7, 1]])
-    assert independent == pytest.approx(0.49, abs=0.02)
-    assert negative < independent < positive
-
-
-def test_joint_probability_handles_non_positive_definite_matrix():
-    matrix = [[1, 0.9, -0.9], [0.9, 1, 0.9], [-0.9, 0.9, 1]]
-    assert 0 <= joint_probability([0.7, 0.7, 0.7], matrix) <= 1
+    assert leg_from_prop(prop("mahomes", "passing_yards", "over", 0.7)) is not None
 
 
 def test_build_parlays_multiplies_independent_games():
@@ -146,7 +104,6 @@ def test_build_parlays_multiplies_independent_games():
     assert parlay.decimal_odds == pytest.approx(3.0)
     assert parlay.american_odds == 200
     assert parlay.expected_value == pytest.approx(0.68)
-    assert not parlay.correlated
 
 
 def test_build_parlays_excludes_legs_from_the_same_game():
@@ -155,6 +112,23 @@ def test_build_parlays_excludes_legs_from_the_same_game():
         leg_from_prop(prop("mahomes", "passing_yards", "over", 0.7)),
     ]
     assert build_parlays(legs, leg_count=2) == []
+
+
+def test_teams_with_similar_names_are_different_games():
+    iowa = leg_from_prop(
+        prop("a", "rushing_yards", "over", 0.7, team="IOWA_NCAAF", opp="OHIO_NCAAF")
+    )
+    iowa_state = leg_from_prop(
+        prop(
+            "b",
+            "rushing_yards",
+            "over",
+            0.7,
+            team="IOWA_STATE_NCAAF",
+            opp="BAYLOR_NCAAF",
+        )
+    )
+    assert len(build_parlays([iowa, iowa_state], leg_count=2)) == 1
 
 
 def test_build_parlays_skips_contradictory_legs_and_respects_size_and_limit():

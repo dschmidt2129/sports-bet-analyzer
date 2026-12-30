@@ -11,6 +11,10 @@ ALL_TIME = (
 )
 
 
+def _stored_game(store):
+    return store.games_for_box_scores("nfl", ALL_TIME[1])[0]
+
+
 def test_existing_snapshots_are_migrated_as_legacy(tmp_path):
     db_path = tmp_path / "history.db"
     with closing(sqlite3.connect(db_path)) as conn:
@@ -114,7 +118,7 @@ def test_games_record_neutral_sites(tmp_path):
 
     store.save_game_result(game)
 
-    assert store.completed_games("nfl")[0]["neutral_site"] == 1
+    assert _stored_game(store)["neutral_site"] == 1
 
 
 def _priced_game(odds, completed=False):
@@ -242,7 +246,7 @@ def test_box_scores_round_trip_and_mark_games_synced(tmp_path):
         }
     ]
     assert store.synced_box_score_game_ids("nfl") == {"g1"}
-    assert store.completed_games("nfl")[0]["neutral_site"] == 1
+    assert _stored_game(store)["neutral_site"] == 1
     assert store.player_game_history("college-football") == ([], [])
 
 
@@ -333,11 +337,11 @@ def test_last_prop_capture(tmp_path):
         "odds": -110,
         "fair_odds": None,
     }
-    store.save_player_prop_snapshot(
-        {**base, "captured_at": "2026-12-01T12:00:00+00:00"}
-    )
-    store.save_player_prop_snapshot(
-        {**base, "captured_at": "2026-12-02T12:00:00+00:00"}
+    store.save_player_prop_snapshots(
+        [
+            {**base, "captured_at": "2026-12-01T12:00:00+00:00"},
+            {**base, "captured_at": "2026-12-02T12:00:00+00:00"},
+        ]
     )
     assert store.last_prop_capture("nfl") == "2026-12-02T12:00:00+00:00"
 
@@ -360,13 +364,13 @@ def test_prop_snapshots_keep_kickoff_and_opponent_for_training(tmp_path):
         "odds": -110,
         "fair_odds": -105,
         "fair_line": 60.5,
-        "actual_value": None,
         "starts_at": "2026-11-01T18:00:00Z",
         "captured_at": "2026-11-01T12:00:00+00:00",
     }
 
-    store.save_player_prop_snapshot(quote)
-    store.save_player_prop_snapshot({**quote, "odd_id": "o2", "period_id": "1q"})
+    store.save_player_prop_snapshots(
+        [quote, {**quote, "odd_id": "o2", "period_id": "1q"}]
+    )
 
     rows = store.player_prop_training_rows("nfl")
     assert len(rows) == 1

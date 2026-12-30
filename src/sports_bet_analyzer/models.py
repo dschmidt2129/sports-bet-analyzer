@@ -1,6 +1,6 @@
 """Plain data structures shared across the ESPN client, feature engineering, and predictor."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -30,16 +30,6 @@ class OddsLine:
 
 
 @dataclass
-class PlayerPropStat:
-    player_id: str
-    name: str
-    team_id: str
-    stat_name: str
-    season_avg: float = 0.0
-    last3_avg: float = 0.0
-
-
-@dataclass
 class Game:
     game_id: str
     league: str
@@ -51,7 +41,6 @@ class Game:
     completed: bool = False
     home_score: int | None = None
     away_score: int | None = None
-    props: list = field(default_factory=list)
     neutral_site: bool = False
 
 

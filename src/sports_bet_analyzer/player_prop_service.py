@@ -1,6 +1,7 @@
 """Coordinates player-prop odds collection, caching, and history persistence."""
 
 import logging
+import threading
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -188,54 +189,59 @@ class PlayerPropService:
         self.stats_provider = stats_provider
         self.cache_ttl_seconds = cache_ttl_seconds
         self._cache = {}
-        self.last_refreshed_at = None
+        self._lock = threading.Lock()
+        self.refreshed_at = {}  # league -> when its props were last loaded
 
     def load_player_props(self, league="nfl"):
         """Fetch upcoming props for a league, retaining quote snapshots for training."""
         if league not in LEAGUE_IDS:
             raise ValueError(f"Unsupported player-prop league: {league}")
 
-        now = time.monotonic()
-        cached = self._cache.get(league)
-        if cached and now - cached[0] < self.cache_ttl_seconds:
-            return list(cached[1])
+        with self._lock:  # overlapping requests wait for one load instead of repeating it
+            now = time.monotonic()
+            cached = self._cache.get(league)
+            if cached and now - cached[0] < self.cache_ttl_seconds:
+                return list(cached[1])
 
-        log.info("Started player-prop load league=%s", league)
-        week_start, week_end = current_week_window()
-        events = self.client.events(
-            league_id=LEAGUE_IDS[league],
-            limit=100,
-            finalized=False,
-            starts_after=week_start,
-            starts_before=week_end,
-        )
-        fetched = len(events)
-        # Games already under way are left out: their live prices are not pre-game bets.
-        earliest = datetime.now(timezone.utc)
-        events = [
-            event for event in events if _starts_in_window(event, earliest, week_end)
-        ]
-        log.info(
-            "Kept %d of %d event(s) still to start this week league=%s",
-            len(events),
-            fetched,
-            league,
-        )
-        captured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        quotes = parse_player_prop_quotes(
-            events, league=league, captured_at=captured_at
-        )
-        if not quotes:
-            log.warning(
-                "No player-prop quotes league=%s (events=%d)", league, len(events)
+            log.info("Started player-prop load league=%s", league)
+            week_start, week_end = current_week_window()
+            events = self.client.events(
+                league_id=LEAGUE_IDS[league],
+                limit=100,
+                finalized=False,
+                starts_after=week_start,
+                starts_before=week_end,
             )
-        for quote in quotes:
-            self.history.save_player_prop_snapshot(quote)
+            fetched = len(events)
+            # Games already under way are left out: their live prices are not pre-game bets.
+            earliest = datetime.now(timezone.utc)
+            events = [
+                event for event in events if _starts_in_window(event, earliest, week_end)
+            ]
+            log.info(
+                "Kept %d of %d event(s) still to start this week league=%s",
+                len(events),
+                fetched,
+                league,
+            )
+            captured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            quotes = parse_player_prop_quotes(
+                events, league=league, captured_at=captured_at
+            )
+            if not quotes:
+                log.warning(
+                    "No player-prop quotes league=%s (events=%d)", league, len(events)
+                )
+            # Quarter and half quotes are not used for training.
+            self.history.save_player_prop_snapshots(
+                [quote for quote in quotes if quote["period_id"] in FULL_GAME_PERIODS]
+            )
 
-        self._cache[league] = (now, quotes)
-        self.last_refreshed_at = datetime.now(timezone.utc)
-        log.info("Loaded %d player-prop quote(s) league=%s", len(quotes), league)
-        return list(quotes)
+            if fetched:  # no events at all may be a failed request, so try again next time
+                self._cache[league] = (now, quotes)
+            self.refreshed_at[league] = datetime.now(timezone.utc)
+            log.info("Loaded %d player-prop quote(s) league=%s", len(quotes), league)
+            return list(quotes)
 
     def ranked_player_props(
         self, league="nfl", bookmaker_id=None, periods=FULL_GAME_PERIODS

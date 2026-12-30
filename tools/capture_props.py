@@ -5,7 +5,7 @@ when props are loaded. Each run checks ESPN's schedule (free) and calls SportsGa
 only when:
 - a game kicks off within --lead-minutes and nothing was captured in the last
   --min-gap-minutes (one capture per kickoff slot, close to the closing line), or
-- a game is within the next week and nothing was captured for --daily-gap-hours
+- a game is left in the current week (to Wednesday 08:00 UTC) and nothing was captured for --daily-gap-hours
   (a daily baseline).
 
     python tools/capture_props.py             # decide and capture
@@ -36,6 +36,7 @@ from sports_bet_analyzer.espn_client import (
 from sports_bet_analyzer.player_prop_service import (
     LEAGUE_IDS,
     PlayerPropService,
+    current_week_window,
 )
 from sports_bet_analyzer.player_stats import parse_time
 from sports_bet_analyzer.storage import HistoryStore
@@ -45,7 +46,6 @@ log = logging.getLogger("capture_props")
 LEAD_MINUTES = 45
 MIN_GAP_MINUTES = 25
 DAILY_GAP_HOURS = 20
-LOOKAHEAD = timedelta(days=7)
 
 
 def capture_reason(
@@ -57,7 +57,9 @@ def capture_reason(
     daily_gap_hours=DAILY_GAP_HOURS,
 ):
     """Why to capture now ("kickoff ..." or "daily baseline"), or None to skip."""
-    upcoming = sorted(k for k in kickoffs if now < k <= now + LOOKAHEAD)
+    # Props are only loaded up to the end of this week, so later games cannot be captured yet.
+    _, week_end = current_week_window(now)
+    upcoming = sorted(k for k in kickoffs if now < k < week_end)
     if not upcoming:
         return None
     soon = [k for k in upcoming if k <= now + timedelta(minutes=lead_minutes)]

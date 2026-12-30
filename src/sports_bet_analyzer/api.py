@@ -90,7 +90,6 @@ class ParlayResponse(BaseModel):
     decimal_odds: float
     american_odds: int
     expected_value: float
-    has_correlated_legs: bool
     notes: list[str]
 
 
@@ -124,6 +123,11 @@ player_prop_service = PlayerPropService(
 )
 
 
+def _oldest(*load_times):
+    """When the oldest of the shown data was loaded."""
+    return min((t for t in load_times if t), default=datetime.now(timezone.utc))
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -139,7 +143,7 @@ def get_recommendations(
     )
     return RecommendationsResponse(
         league=league,
-        refreshed_at=datetime.now(timezone.utc),
+        refreshed_at=_oldest(recommendation_service.refreshed_at.get(selected_leagues)),
         recommendations=[
             RecommendationResponse(
                 game_id=result.game_id,
@@ -184,7 +188,10 @@ def get_parlays(
 
     return ParlaysResponse(
         league=league,
-        refreshed_at=datetime.now(timezone.utc),
+        refreshed_at=_oldest(
+            recommendation_service.refreshed_at.get(selected_leagues),
+            *(player_prop_service.refreshed_at.get(name) for name in selected_leagues),
+        ),
         parlays_by_legs={
             leg_count: [
                 _parlay_response(parlay)
@@ -214,7 +221,6 @@ def _parlay_response(parlay):
         decimal_odds=parlay.decimal_odds,
         american_odds=parlay.american_odds,
         expected_value=parlay.expected_value,
-        has_correlated_legs=parlay.correlated,
         notes=parlay.notes,
     )
 
@@ -226,7 +232,6 @@ def get_player_props(
     quotes = player_prop_service.ranked_player_props(league)
     return PlayerPropsResponse(
         league=league,
-        refreshed_at=player_prop_service.last_refreshed_at
-        or datetime.now(timezone.utc),
+        refreshed_at=_oldest(player_prop_service.refreshed_at.get(league)),
         props=quotes,
     )

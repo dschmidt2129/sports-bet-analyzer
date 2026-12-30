@@ -186,8 +186,11 @@ def test_rank_games_sorts_by_probability_desc(tmp_path):
 
 def test_recommendations_include_odds_for_selected_side():
     predictor = Mock()
-    predictor.predict_probability.side_effect = [0.8, 0.2, 0.2]
-    game = _game()
+    predictor.predict_probability.return_value = 0.8  # home covers
+    # Season stats favour the away team and a low-scoring game.
+    game = _game(home_fpi=None, away_fpi=None)
+    game.home_team.points_per_game = game.away_team.points_allowed_per_game = 10.0
+    game.away_team.points_per_game = game.home_team.points_allowed_per_game = 24.0
 
     results = recommend_for_game(game, predictor, threshold=0.0)
 

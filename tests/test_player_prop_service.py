@@ -1,4 +1,6 @@
 import math
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -30,8 +32,8 @@ class FakeHistory:
     def __init__(self):
         self.saved = []
 
-    def save_player_prop_snapshot(self, quote):
-        self.saved.append(quote)
+    def save_player_prop_snapshots(self, quotes):
+        self.saved.extend(quotes)
 
 
 @pytest.fixture
@@ -84,6 +86,81 @@ def test_service_persists_and_caches_player_prop_quotes(open_week):
     assert client.calls[0]["league_id"] == "NFL"
     assert history.saved == first
     assert first[0]["line"] == 65.5
+
+
+def _event(event_id, period_id="game"):
+    return {
+        "eventID": event_id,
+        "status": _starts_in(1),
+        "players": {"p": {"name": "P"}},
+        "odds": {
+            "o": {
+                "statID": "rushing_yards",
+                "playerID": "p",
+                "periodID": period_id,
+                "betTypeID": "ou",
+                "sideID": "over",
+                "byBookmaker": {"draftkings": {"overUnder": "10.5", "odds": "-110"}},
+            }
+        },
+    }
+
+
+def test_only_full_game_quotes_are_saved(open_week):
+    history = FakeHistory()
+    service = PlayerPropService(
+        client=FakeClient([_event("full"), _event("quarter", "1q")]), history=history
+    )
+
+    assert len(service.load_player_props("nfl")) == 2
+    assert [q["event_id"] for q in history.saved] == ["full"]
+
+
+def test_an_empty_answer_is_retried_but_games_without_props_are_cached(open_week):
+    client = FakeClient([])  # what the client returns when a request fails
+    service = PlayerPropService(client=client, history=FakeHistory())
+    assert service.load_player_props("nfl") == []
+    client.response = [_event("e1")]
+    assert len(service.load_player_props("nfl")) == 1
+
+    no_props = FakeClient([{**_event("e2"), "odds": {}}])
+    service = PlayerPropService(client=no_props, history=FakeHistory())
+    service.load_player_props("nfl")
+    service.load_player_props("nfl")
+    assert len(no_props.calls) == 1
+
+
+def test_refresh_time_is_kept_per_league_and_only_moves_on_a_real_load(open_week):
+    service = PlayerPropService(
+        client=FakeClient([_event("e1")]), history=FakeHistory()
+    )
+    service.load_player_props("nfl")
+    first = service.refreshed_at["nfl"]
+
+    service.load_player_props("college-football")
+    service.load_player_props("nfl")  # served from the cache
+
+    assert service.refreshed_at["nfl"] is first
+
+
+def test_overlapping_requests_share_one_load(open_week):
+    class SlowClient(FakeClient):
+        def events(self, **kwargs):
+            time.sleep(0.1)
+            return super().events(**kwargs)
+
+    client = SlowClient([_event("e1")])
+    service = PlayerPropService(client=client, history=FakeHistory())
+    threads = [
+        threading.Thread(target=service.load_player_props, args=("nfl",))
+        for _ in range(3)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(client.calls) == 1
 
 
 def test_service_keeps_only_upcoming_events_this_week(open_week):
@@ -182,7 +259,6 @@ def _quote(
         "line": line,
         "odds": odds,
         "fair_odds": None,
-        "actual_value": None,
         "captured_at": "t",
         **extra,
     }
