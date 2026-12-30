@@ -5,6 +5,11 @@ from datetime import datetime, timezone
 from sports_bet_analyzer.models import Game, OddsLine, TeamStats
 from sports_bet_analyzer.storage import HistoryStore
 
+ALL_TIME = (
+    datetime(1970, 1, 1, tzinfo=timezone.utc),
+    datetime(9999, 1, 1, tzinfo=timezone.utc),
+)
+
 
 def test_existing_snapshots_are_migrated_as_legacy(tmp_path):
     db_path = tmp_path / "history.db"
@@ -34,10 +39,10 @@ def test_existing_snapshots_are_migrated_as_legacy(tmp_path):
 
     store = HistoryStore(str(db_path))
 
-    snapshot = store.team_stat_snapshot("nfl", "team-1", 1)
+    snapshot = store.team_stat_snapshot("nfl", "team-1", *ALL_TIME)
     assert snapshot["source"] == "legacy"
     assert snapshot["captured_at"] == "1970-01-01 00:00:00"
-    assert store.team_stat_snapshot("nfl", "team-1", 1, source="live") is None
+    assert store.team_stat_snapshot("nfl", "team-1", *ALL_TIME, source="live") is None
 
 
 def test_live_snapshot_is_available_to_training_queries(tmp_path):
@@ -46,7 +51,7 @@ def test_live_snapshot_is_available_to_training_queries(tmp_path):
 
     store.save_team_stat_snapshot("nfl", team, 1, source="live")
 
-    snapshot = store.team_stat_snapshot("nfl", "team-1", 1, source="live")
+    snapshot = store.team_stat_snapshot("nfl", "team-1", *ALL_TIME, source="live")
     assert snapshot is not None
     assert snapshot["source"] == "live"
     assert snapshot["captured_at"]
@@ -58,9 +63,9 @@ def test_snapshot_is_not_overwritten_within_three_days(tmp_path):
     refreshed = TeamStats(team_id="team-1", name="Team One", points_per_game=30.0)
 
     store.save_team_stat_snapshot("nfl", original, 1, source="live")
-    first = store.team_stat_snapshot("nfl", "team-1", 1, source="live")
+    first = store.team_stat_snapshot("nfl", "team-1", *ALL_TIME, source="live")
     store.save_team_stat_snapshot("nfl", refreshed, 1, source="live")
-    second = store.team_stat_snapshot("nfl", "team-1", 1, source="live")
+    second = store.team_stat_snapshot("nfl", "team-1", *ALL_TIME, source="live")
 
     assert first["points_per_game"] == 20.0
     assert second["points_per_game"] == 20.0
@@ -384,6 +389,37 @@ def test_snapshot_can_be_overwritten_after_three_days(tmp_path):
 
     store.save_team_stat_snapshot("nfl", refreshed, 1, source="live")
 
-    snapshot = store.team_stat_snapshot("nfl", "team-1", 1, source="live")
+    snapshot = store.team_stat_snapshot("nfl", "team-1", *ALL_TIME, source="live")
     assert snapshot["points_per_game"] == 30.0
     assert snapshot["captured_at"] != "1970-01-01 00:00:00"
+
+
+def test_snapshot_lookup_uses_capture_time_not_week_number(tmp_path):
+    # ESPN restarts at week 1 for bowl season, so a December snapshot can carry week 1.
+    db_path = tmp_path / "history.db"
+    store = HistoryStore(str(db_path))
+    for week, fpi, captured_at in (
+        (9, 1.0, "2025-11-01 12:00:00"),
+        (3, 5.0, "2026-09-15 12:00:00"),
+        (1, 20.0, "2026-12-18 00:05:00"),
+    ):
+        store.save_team_stat_snapshot(
+            "nfl", TeamStats("team-1", "Team One", fpi=fpi), week, source="live"
+        )
+        with closing(sqlite3.connect(db_path)) as conn:
+            conn.execute(
+                "UPDATE team_stat_snapshots SET captured_at = ? WHERE as_of_week = ?",
+                (captured_at, week),
+            )
+            conn.commit()
+
+    season = datetime(2026, 8, 1, tzinfo=timezone.utc)
+
+    def lookup(*moment):
+        return store.team_stat_snapshot(
+            "nfl", "team-1", season, datetime(*moment, tzinfo=timezone.utc)
+        )
+
+    assert lookup(2026, 9, 10) is None  # only last season's rating exists
+    assert lookup(2026, 9, 20)["fpi"] == 5.0
+    assert lookup(2026, 12, 20)["fpi"] == 20.0

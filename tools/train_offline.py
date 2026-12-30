@@ -134,8 +134,11 @@ def team_stats_as_of(history, team_id, before, fpi=None):
     )
 
 
-def _snapshot_fpi(store, league, team_id, week):
-    snapshot = store.team_stat_snapshot(league, team_id, week or 0, source="live")
+def _snapshot_fpi(store, league, team_id, kickoff):
+    """The team's latest FPI captured this season before kickoff, so it never includes the game."""
+    snapshot = store.team_stat_snapshot(
+        league, team_id, season_start(kickoff), kickoff, source="live"
+    )
     return snapshot["fpi"] if snapshot else None
 
 
@@ -160,13 +163,17 @@ def sync_closing_odds(espn, store, league):
     priced = 0
     for game_id in pending:
         try:
-            odds = parse_odds_from_core(espn.odds(league, game_id))
+            raw = espn.odds(league, game_id)
+            odds = parse_odds_from_core(raw)
         except Exception:
             log.warning(
                 "Closing odds unavailable for game_id=%s; will retry",
                 game_id,
                 exc_info=True,
             )
+            continue
+        if "items" not in raw:  # ESPNClient returns {} when the request failed
+            log.warning("Closing odds unavailable for game_id=%s; will retry", game_id)
             continue
         store.save_closing_odds(game_id, odds)
         if (
@@ -229,13 +236,13 @@ def build_spread_dataset(store, league):
             histories[home_id],
             home_id,
             kickoff,
-            _snapshot_fpi(store, league, home_id, game["week"]),
+            _snapshot_fpi(store, league, home_id, kickoff),
         )
         away = team_stats_as_of(
             histories[away_id],
             away_id,
             kickoff,
-            _snapshot_fpi(store, league, away_id, game["week"]),
+            _snapshot_fpi(store, league, away_id, kickoff),
         )
         if home is None or away is None:
             log.debug(

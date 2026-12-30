@@ -2,6 +2,7 @@
 
 import logging
 import time
+from datetime import datetime, timezone
 
 from sports_bet_analyzer.espn_client import (
     ESPNClient,
@@ -10,11 +11,14 @@ from sports_bet_analyzer.espn_client import (
     fill_missing_odds,
     parse_games_from_scoreboard,
 )
+from sports_bet_analyzer.player_stats import parse_time
 from sports_bet_analyzer.predictor import Predictor
 from sports_bet_analyzer.recommender import rank_games
 from sports_bet_analyzer.storage import HistoryStore
 
 log = logging.getLogger(__name__)
+
+TEAM_STATS_TTL_SECONDS = 24 * 3600
 
 
 def _extract_fpi(entry):
@@ -23,6 +27,11 @@ def _extract_fpi(entry):
             values = category.get("values") or []
             return values[0] if values else None
     return None
+
+
+def _not_started(game, now):
+    kickoff = parse_time(game.date)
+    return not game.completed and (kickoff is None or kickoff > now)
 
 
 class RecommendationService:
@@ -34,6 +43,7 @@ class RecommendationService:
         self.history = history or HistoryStore()
         self.cache_ttl_seconds = cache_ttl_seconds
         self._team_stats_cache = {}
+        self._team_stats_cached_at = time.monotonic()
         self._recommendation_cache = {}
 
     def load_recommendations(self, leagues):
@@ -59,7 +69,10 @@ class RecommendationService:
     def _load_recommendations(self, leagues):
         """Return (ranked results, whether any ESPN request failed)."""
         failed = False
-        not_found_at_start = self._not_found_count()
+        failures_at_start = self._failure_count()
+        if time.monotonic() - self._team_stats_cached_at >= TEAM_STATS_TTL_SECONDS:
+            self._team_stats_cache = {}
+            self._team_stats_cached_at = time.monotonic()
         fpi_cache = self._load_fpi_cache(leagues)
         games = []
         for league in leagues:
@@ -77,28 +90,32 @@ class RecommendationService:
             self._persist_full_league_stats(league, week, fpi_cache.get(league, {}))
         log.info("Fetched %d game(s) across %d league(s)", len(games), len(leagues))
         self._apply_fpi(games, fpi_cache)
-        not_found_before = self._not_found_count()
+        failures_before = self._failure_count()
         enrich_games_with_team_stats(self.client, games, cache=self._team_stats_cache)
-        if self._not_found_count() != not_found_before:
+        if self._failure_count() != failures_before:
             log.warning(
-                "Skipping history persistence after ESPN 404 during team stats fetch"
+                "Skipping history persistence after ESPN failure during team stats fetch"
             )
         else:
             self._persist_history(games)
-        failed = failed or self._not_found_count() != not_found_at_start
-        return rank_games(games, self.predictor), failed
+        failed = failed or self._failure_count() != failures_at_start
+        now = datetime.now(timezone.utc)
+        upcoming = [game for game in games if _not_started(game, now)]
+        return rank_games(upcoming, self.predictor), failed
 
-    def _not_found_count(self):
-        return getattr(self.client, "not_found_count", 0)
+    def _failure_count(self):
+        return getattr(self.client, "not_found_count", 0) + getattr(
+            self.client, "request_failure_count", 0
+        )
 
     def _persist_full_league_stats(self, league, week, fpi_ratings):
-        not_found_before = self._not_found_count()
+        failures_before = self._failure_count()
         league_teams = fetch_all_league_team_stats(
             self.client, league, cache=self._team_stats_cache
         )
-        if self._not_found_count() != not_found_before:
+        if self._failure_count() != failures_before:
             log.warning(
-                "Skipping full-league persistence after ESPN 404 league=%s", league
+                "Skipping full-league persistence after ESPN failure league=%s", league
             )
             return
         log.info(

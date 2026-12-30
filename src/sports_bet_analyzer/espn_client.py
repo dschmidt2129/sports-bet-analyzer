@@ -62,6 +62,7 @@ class ESPNClient:
         self.session = session or _build_session()
         self.timeout = timeout
         self.not_found_count = 0
+        self.request_failure_count = 0  # timeouts, 5xx etc.; worth retrying, unlike a 404
 
     def _get(self, url, params=None):
         log.debug("GET %s params=%s", url, params)
@@ -74,6 +75,8 @@ class ESPNClient:
         except requests.HTTPError as exc:
             if exc.response is not None and exc.response.status_code == 404:
                 self.not_found_count += 1
+            else:
+                self.request_failure_count += 1
             log.warning(
                 "ESPN request failed: %s params=%s status=%s",
                 url,
@@ -83,6 +86,7 @@ class ESPNClient:
             )
             return {}
         except requests.RequestException:
+            self.request_failure_count += 1
             log.warning("ESPN request failed: %s params=%s", url, params, exc_info=True)
             return {}
 
@@ -430,6 +434,18 @@ def apply_team_season_stats(team_stats, stat_map):
     return team_stats
 
 
+def _team_stat_map(client, league, team_id, cache):
+    """One team's flattened stats, cached unless the request failed (a 404 is cached)."""
+    key = (league, team_id)
+    if key in cache:
+        return cache[key]
+    failures = getattr(client, "request_failure_count", 0)
+    stat_map = flatten_team_statistics(client.team_statistics(league, team_id))
+    if getattr(client, "request_failure_count", 0) == failures:
+        cache[key] = stat_map
+    return stat_map
+
+
 def enrich_games_with_team_stats(client, games, cache=None):
     """Fetches and applies season team-statistics for every unique team referenced in games.
 
@@ -440,11 +456,9 @@ def enrich_games_with_team_stats(client, games, cache=None):
     cache = cache if cache is not None else {}
     for game in games:
         for team in (game.home_team, game.away_team):
-            key = (game.league, team.team_id)
-            if key not in cache:
-                raw = client.team_statistics(game.league, team.team_id)
-                cache[key] = flatten_team_statistics(raw)
-            apply_team_season_stats(team, cache[key])
+            apply_team_season_stats(
+                team, _team_stat_map(client, game.league, team.team_id, cache)
+            )
     return cache
 
 
@@ -484,10 +498,8 @@ def fetch_all_league_team_stats(client, league, cache=None):
     )
 
     for team in teams:
-        key = (league, team.team_id)
-        if key not in cache:
-            raw = client.team_statistics(league, team.team_id)
-            cache[key] = flatten_team_statistics(raw)
-        apply_team_season_stats(team, cache[key])
+        apply_team_season_stats(
+            team, _team_stat_map(client, league, team.team_id, cache)
+        )
 
     return {team.team_id: team for team in teams}

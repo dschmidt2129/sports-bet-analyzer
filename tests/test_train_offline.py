@@ -203,6 +203,8 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
         def odds(self, league, game_id):
             if game_id == "bad":
                 raise RuntimeError("timeout")
+            if game_id == "failed":
+                return {}  # what ESPNClient returns when a request fails
             if game_id == "none":
                 return {"items": []}
             return {
@@ -220,7 +222,7 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
             self.saved = {}
 
         def games_missing_closing_odds(self, league):
-            return ["g1", "none", "bad"]
+            return ["g1", "none", "bad", "failed"]
 
         def save_closing_odds(self, game_id, odds):
             self.saved[game_id] = odds
@@ -234,6 +236,7 @@ def test_sync_closing_odds_stores_core_prices_and_skips_failures():
     )
     assert store.saved["none"] is None  # fetched, nothing there: not fetched again
     assert "bad" not in store.saved  # retried on the next run
+    assert "failed" not in store.saved
 
 
 def test_a_league_that_loses_to_the_market_without_cold_start_is_removed(
@@ -363,7 +366,7 @@ def test_spread_dataset_has_varying_features_and_neutral_sites():
                 ),  # push: A won by 3 laying 3
             ]
 
-        def team_stat_snapshot(self, league, team_id, week, source=None):
+        def team_stat_snapshot(self, league, team_id, after, before, source=None):
             return None
 
     X, y, kickoffs, cold_start, market = train_offline.build_spread_dataset(

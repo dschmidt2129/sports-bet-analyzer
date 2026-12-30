@@ -144,10 +144,10 @@ def _matching_fair_probability(quote):
 
 
 def current_week_window(now=None):
-    """Wednesday 00:00 UTC to the next Wednesday, which spans Thursday-through-Monday NFL games."""
-    now = now or datetime.now(timezone.utc)
+    """Wednesday 08:00 UTC to the next Wednesday, so US Tuesday-night games stay in their own week."""
+    now = (now or datetime.now(timezone.utc)) - timedelta(hours=8)
     start = (now - timedelta(days=(now.weekday() - 2) % 7)).replace(
-        hour=0, minute=0, second=0, microsecond=0
+        hour=8, minute=0, second=0, microsecond=0
     )
     return start, start + timedelta(days=7)
 
@@ -210,11 +210,13 @@ class PlayerPropService:
             starts_before=week_end,
         )
         fetched = len(events)
+        # Games already under way are left out: their live prices are not pre-game bets.
+        earliest = datetime.now(timezone.utc)
         events = [
-            event for event in events if _starts_in_window(event, week_start, week_end)
+            event for event in events if _starts_in_window(event, earliest, week_end)
         ]
         log.info(
-            "Kept %d of %d event(s) starting this week league=%s",
+            "Kept %d of %d event(s) still to start this week league=%s",
             len(events),
             fetched,
             league,

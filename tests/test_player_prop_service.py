@@ -34,12 +34,23 @@ class FakeHistory:
         self.saved.append(quote)
 
 
-def test_service_persists_and_caches_player_prop_quotes():
+@pytest.fixture
+def open_week(monkeypatch):
+    """A week window around the current time, so tests do not depend on the weekday."""
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(
+        player_prop_service,
+        "current_week_window",
+        lambda: (now - timedelta(days=3), now + timedelta(days=4)),
+    )
+
+
+def test_service_persists_and_caches_player_prop_quotes(open_week):
     client = FakeClient(
         [
             {
                 "eventID": "event-1",
-                "status": _starts_in(0),
+                "status": _starts_in(1),
                 "players": {"player-1": {"name": "Player One", "teamID": "team-1"}},
                 "odds": {
                     "rushing_yards-player-1-game-ou-over": {
@@ -75,7 +86,7 @@ def test_service_persists_and_caches_player_prop_quotes():
     assert first[0]["line"] == 65.5
 
 
-def test_service_drops_events_outside_current_week():
+def test_service_keeps_only_upcoming_events_this_week(open_week):
     def event(event_id, days):
         return {
             "eventID": event_id,
@@ -99,10 +110,17 @@ def test_service_drops_events_outside_current_week():
             },
         }
 
-    client = FakeClient([event("old", -14), event("later", 30), event("now", 0)])
+    client = FakeClient(
+        [
+            event("old", -14),
+            event("started", -0.05),
+            event("next", 1),
+            event("later", 30),
+        ]
+    )
     service = PlayerPropService(client=client, history=FakeHistory())
 
-    assert {q["event_id"] for q in service.load_player_props("nfl")} == {"now"}
+    assert {q["event_id"] for q in service.load_player_props("nfl")} == {"next"}
 
 
 def test_service_rejects_unknown_league():
@@ -411,13 +429,18 @@ def test_consensus_over_probability_averages_books_at_the_same_line():
 
 
 def test_current_week_window_runs_wednesday_to_wednesday():
-    from datetime import datetime, timezone
-
     from sports_bet_analyzer.player_prop_service import current_week_window
 
     start, end = current_week_window(
         datetime(2026, 10, 17, 15, 30, tzinfo=timezone.utc)
     )
 
-    assert start == datetime(2026, 10, 14, tzinfo=timezone.utc)
-    assert end == datetime(2026, 10, 21, tzinfo=timezone.utc)
+    assert start == datetime(2026, 10, 14, 8, tzinfo=timezone.utc)
+    assert end == datetime(2026, 10, 21, 8, tzinfo=timezone.utc)
+
+    # Tuesday-night games kick off after 00:00 UTC on Wednesday and belong to the ending week.
+    tuesday_kickoff = datetime(2026, 11, 11, 0, 0, tzinfo=timezone.utc)
+    start, end = current_week_window(tuesday_kickoff - timedelta(hours=8))
+    assert start <= tuesday_kickoff < end
+    assert current_week_window(tuesday_kickoff + timedelta(hours=7)) == (start, end)
+    assert current_week_window(tuesday_kickoff + timedelta(hours=8))[0] == end

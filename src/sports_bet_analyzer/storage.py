@@ -260,25 +260,35 @@ class HistoryStore:
             log.debug("Loaded %d completed game(s) for league=%s", len(rows), league)
             return [dict(row) for row in rows]
 
-    def team_stat_snapshot(self, league, team_id, as_of_week, source=None):
+    def team_stat_snapshot(self, league, team_id, after, before, source=None):
+        """The newest snapshot captured in [after, before), both UTC datetimes.
+
+        Week numbers are not used: ESPN restarts them at 1 for the postseason.
+        """
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.row_factory = sqlite3.Row
             query = """
                 SELECT * FROM team_stat_snapshots
-                WHERE league = ? AND team_id = ? AND as_of_week <= ?
+                WHERE league = ? AND team_id = ?
+                    AND datetime(captured_at) >= datetime(?) AND datetime(captured_at) < datetime(?)
             """
-            params = [league, team_id, as_of_week]
+            params = [
+                league,
+                team_id,
+                after.strftime("%Y-%m-%d %H:%M:%S"),
+                before.strftime("%Y-%m-%d %H:%M:%S"),
+            ]
             if source is not None:
                 query += " AND source = ?"
                 params.append(source)
-            query += " ORDER BY as_of_week DESC LIMIT 1"
+            query += " ORDER BY captured_at DESC LIMIT 1"
             row = conn.execute(query, params).fetchone()
             if row is None:
                 log.debug(
-                    "No stat snapshot found league=%s team_id=%s as_of_week=%s",
+                    "No stat snapshot found league=%s team_id=%s before=%s",
                     league,
                     team_id,
-                    as_of_week,
+                    before,
                 )
             return dict(row) if row else None
 

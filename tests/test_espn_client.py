@@ -1,4 +1,5 @@
 import pytest
+import requests
 
 from sports_bet_analyzer.espn_client import (
     ESPNClient,
@@ -297,3 +298,23 @@ def test_fetch_all_league_team_stats_covers_every_team_including_byes():
     assert set(league_teams.keys()) == {"1", "2", "3"}
     assert league_teams["1"].points_per_game == 28.0
     assert league_teams["3"].points_per_game == 0.0
+
+
+def test_client_counts_timeouts_separately_from_missing_pages():
+    class Session:
+        def __init__(self, error):
+            self.error = error
+
+        def get(self, *args, **kwargs):
+            raise self.error
+
+    not_found = requests.HTTPError(response=requests.Response())
+    not_found.response.status_code = 404
+
+    missing = ESPNClient(session=Session(not_found))
+    assert missing.team_statistics("nfl", "1") == {}
+    assert (missing.not_found_count, missing.request_failure_count) == (1, 0)
+
+    timed_out = ESPNClient(session=Session(requests.Timeout()))
+    assert timed_out.team_statistics("nfl", "1") == {}
+    assert (timed_out.not_found_count, timed_out.request_failure_count) == (0, 1)
