@@ -58,6 +58,10 @@ Player-prop responses are cached for ten minutes to match the free tier's update
 cadence and reduce API usage. Full-game quotes are saved with capture timestamps
 for training; quarter and half quotes are not stored.
 
+Choose **Most likely (65%+)** in the NFL player props tab to see only props with at
+least a 65% chance to hit. It has no edge requirement, so each prop also shows its
+expected gain or loss per bet at the listed odds; likely props often lose money.
+
 ## Suggested parlays
 
 `/api/parlays` combines priced game picks and player props (props need a

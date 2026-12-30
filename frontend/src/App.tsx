@@ -24,9 +24,15 @@ const marketNames: Record<string, string> = {
   prop: "Player prop",
 };
 
+const MOST_LIKELY_PROBABILITY = 0.65;
+
 function formatOdds(odds: number | null) {
   if (odds === null) return "Odds unavailable";
   return odds > 0 ? `+${odds}` : `${odds}`;
+}
+
+function formatReturn(expectedValue: number) {
+  return `${expectedValue < 0 ? "Exp. loss" : "Exp. gain"} ${Math.abs(expectedValue * 100).toFixed(1)}%`;
 }
 
 function marketLabel(statId: string) {
@@ -71,6 +77,7 @@ function PlayerPropRow({ quote, index }: { quote: PlayerPropQuote; index: number
       <div className="prop-bookmaker">
         <span>{bookmakerLabel(quote.bookmaker_id)}</span>
         <strong>{formatOdds(quote.odds)}</strong>
+        <span>{formatReturn(quote.expected_value)}</span>
       </div>
       <span className="confidence">
         <Activity size={14} aria-hidden="true" />
@@ -172,6 +179,7 @@ export default function App() {
   const [playerSearch, setPlayerSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState("all");
   const [sideFilter, setSideFilter] = useState<"all" | "over" | "under">("all");
+  const [mostLikelyOnly, setMostLikelyOnly] = useState(false);
   const [refreshCount, setRefreshCount] = useState(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -233,7 +241,8 @@ export default function App() {
     const matchesSide = sideFilter === "all" || quote.side_id === sideFilter;
     const query = playerSearch.trim().toLowerCase();
     const matchesPlayer = !query || `${quote.player_name} ${quote.team_id ?? ""}`.toLowerCase().includes(query);
-    return matchesMarket && matchesSide && matchesPlayer;
+    const matchesProbability = !mostLikelyOnly || quote.probability >= MOST_LIKELY_PROBABILITY;
+    return matchesMarket && matchesSide && matchesPlayer && matchesProbability;
   });
   const marketOptions = [...new Set(quotes.map((quote) => quote.stat_id))].sort();
   const parlays = parlayData?.parlays_by_legs[String(legCount)] ?? [];
@@ -363,6 +372,13 @@ export default function App() {
                 />
               </label>
               <label className="market-filter">
+                <span className="sr-only">Filter by probability</span>
+                <select value={mostLikelyOnly ? "likely" : "all"} onChange={(event) => setMostLikelyOnly(event.target.value === "likely")}>
+                  <option value="all">All props</option>
+                  <option value="likely">Most likely (65%+)</option>
+                </select>
+              </label>
+              <label className="market-filter">
                 <span className="sr-only">Filter by market</span>
                 <select value={marketFilter} onChange={(event) => setMarketFilter(event.target.value)}>
                   <option value="all">All markets</option>
@@ -462,7 +478,7 @@ export default function App() {
           <div className="message-panel empty-panel">
             <span className="empty-icon"><Target size={21} /></span>
             <strong>{quotes.length > 0 ? "No matching player props" : "No player props available"}</strong>
-            <p>{quotes.length > 0 ? "Try a different player search or market." : "Props may not be posted yet, or the odds feed may be unavailable."}</p>
+            <p>{quotes.length > 0 ? "Try a different player search or filter." : "Props may not be posted yet, or the odds feed may be unavailable."}</p>
           </div>
         )}
         </div>

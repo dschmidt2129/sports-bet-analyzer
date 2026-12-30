@@ -64,6 +64,7 @@ class PlayerPropQuoteResponse(BaseModel):
     odds: int
     fair_odds: int | None
     probability: float
+    expected_value: float
     captured_at: str
 
 

@@ -149,8 +149,8 @@ h1, h2, p { margin: 0; }
   .league-tabs button { flex: 1; padding: 8px 5px; font-size: 11px; }
   .view-tabs { gap: 17px; margin-bottom: 24px; }
   .view-tabs button { gap: 6px; font-size: 12px; }
-  .prop-controls { width: 100%; }
-  .prop-search { flex: 1; }
+  .prop-controls { width: 100%; flex-wrap: wrap; }
+  .prop-search { flex: 1 0 100%; }
   .prop-search input { width: 100%; }
   .market-filter select { max-width: 110px; }
   .prop-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding: 13px 12px; }

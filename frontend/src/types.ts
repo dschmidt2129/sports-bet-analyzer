@@ -33,6 +33,7 @@ export interface PlayerPropQuote {
   odds: number;
   fair_odds: number | null;
   probability: number;
+  expected_value: number;
   captured_at: string;
 }
 

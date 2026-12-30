@@ -98,6 +98,7 @@ def test_player_props_endpoint_returns_provider_quotes(monkeypatch):
         "odds": -110,
         "fair_odds": -105,
         "probability": 0.51,
+        "expected_value": -0.026,
         "captured_at": "2026-10-16T12:00:00+00:00",
     }
     monkeypatch.setattr(
