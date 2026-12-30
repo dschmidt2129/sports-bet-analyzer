@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sports-bet-analyzer"
 version = "1.0.0"
-description = "Football betting recommendations API and mobile app backend."
+description = "Football betting recommendations API."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

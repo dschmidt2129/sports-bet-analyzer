@@ -4,7 +4,6 @@ __pycache__/
 .coverage
 htmlcov/
 .ruff_cache/
-.briefcase/
 build/
 bin/
 **/dist/
@@ -19,18 +18,12 @@ bin/
 node_modules/
 frontend/node_modules/
 frontend/dist/
-frontend/android/.gradle/
-frontend/android/local.properties
-frontend/android/app/build/
-frontend/android/build/
-frontend/android/app/google-services.json
-*.jks
-*.keystore
 .idea/
 .fleet/
 .DS_Store
 Thumbs.db
 *.log
+logs/
 *.iml
 
 # graphify knowledge-graph output (graph, report, cache, cost tracker)

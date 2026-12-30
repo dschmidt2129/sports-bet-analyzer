@@ -1,9 +1,8 @@
 # Sports Bet Analyzer
 
-A React mobile-friendly interface for high-confidence NFL and college football
-bet recommendations, packaged for Android with Capacitor. A Python FastAPI
-backend retains the existing ESPN integration, SQLite history, and prediction
-logic.
+A React web interface for high-confidence NFL and college football bet
+recommendations. A Python FastAPI backend retains the existing ESPN integration,
+SQLite history, and prediction logic.
 
 > **Informational use only.** This tool does not place bets, guarantee
 > outcomes, or constitute financial advice. Sports betting involves risk;
@@ -12,8 +11,7 @@ logic.
 
 ## Architecture
 
-- `frontend/` contains the React + TypeScript + Vite UI and Capacitor Android
-  project configuration.
+- `frontend/` contains the React + TypeScript + Vite UI.
 - `src/sports_bet_analyzer/api.py` exposes recommendations at
   `/api/recommendations?league=all|nfl|college-football`.
 - `player_prop_service.py` fetches and caches sportsbook player-prop quotes from
@@ -39,9 +37,7 @@ python -m uvicorn sports_bet_analyzer.api:app --app-dir src --reload
 ```
 
 The API is available at `http://127.0.0.1:8000`; its interactive docs are at
-`http://127.0.0.1:8000/docs`. For an Android device to access the API, run it
-with `--host 0.0.0.0` and configure `VITE_API_BASE_URL` in `frontend/.env.local`
-to an HTTPS URL reachable from that device. Do not expose an unencrypted API
+`http://127.0.0.1:8000/docs`. Do not expose an unencrypted API
 port directly to the public internet. For a separately hosted web UI, set
 `ALLOWED_ORIGINS` to a comma-separated list of its exact origins.
 
@@ -105,25 +101,6 @@ npm run dev
 For local browser development, Vite proxies `/api` requests to
 `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` only when the backend is at a
 different address.
-
-## Build and run on Android
-
-Install Node.js and the Android Studio SDK/NDK toolchain. Set the API base URL
-to a backend address reachable from the Android device (prefer HTTPS):
-
-```bash
-cd frontend
-npm install
-Copy-Item .env.example .env.local
-# Edit .env.local and set VITE_API_BASE_URL
-npm run build
-npm run cap:sync
-npm run cap:open:android
-```
-
-In Android Studio, select a device or emulator and run the `app` configuration.
-The emulator cannot reach a backend running on the host using `localhost`; use
-an HTTPS deployment or the emulator's host-loopback address instead.
 
 ## Backfilling history
 

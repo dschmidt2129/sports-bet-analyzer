@@ -44,8 +44,9 @@ class SportsGameOddsClient:
             )
             return []
 
+        # The key goes in a header, not the query string, so it never appears in request URLs,
+        # exception messages or urllib3 debug logs.
         params = {
-            "apiKey": self.api_key,
             "leagueID": league_id,
             "oddsAvailable": "true",
             "limit": limit,
@@ -62,22 +63,25 @@ class SportsGameOddsClient:
         )
         try:
             response = self.session.get(
-                f"{BASE}/events", params=params, timeout=self.timeout
+                f"{BASE}/events",
+                params=params,
+                headers={"x-api-key": self.api_key},
+                timeout=self.timeout,
             )
             response.raise_for_status()
             payload = response.json()
+        # No tracebacks here: requests' exception messages embed the request URL.
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
             log.warning(
-                "SportsGameOdds request failed league=%s status=%s",
-                league_id,
-                status,
-                exc_info=True,
+                "SportsGameOdds request failed league=%s status=%s", league_id, status
             )
             return []
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError) as exc:
             log.warning(
-                "SportsGameOdds request failed league=%s", league_id, exc_info=True
+                "SportsGameOdds request failed league=%s error=%s",
+                league_id,
+                type(exc).__name__,
             )
             return []
 

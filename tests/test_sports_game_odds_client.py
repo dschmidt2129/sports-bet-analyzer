@@ -1,3 +1,7 @@
+import logging
+
+import requests
+
 from sports_bet_analyzer.sports_game_odds_client import (
     SportsGameOddsClient,
     parse_player_prop_quotes,
@@ -18,8 +22,8 @@ class FakeSession:
     def __init__(self):
         self.calls = []
 
-    def get(self, url, params, timeout):
-        self.calls.append((url, params, timeout))
+    def get(self, url, params, timeout, headers=None):
+        self.calls.append((url, params, timeout, headers))
         return FakeResponse()
 
 
@@ -28,9 +32,10 @@ def test_client_sends_api_key_and_returns_event_data():
     client = SportsGameOddsClient(api_key="test-key", session=session, timeout=4)
 
     assert client.events("NFL", limit=12) == [{"eventID": "event-1"}]
-    url, params, timeout = session.calls[0]
+    url, params, timeout, headers = session.calls[0]
     assert url.endswith("/v2/events")
-    assert params["apiKey"] == "test-key"
+    assert headers["x-api-key"] == "test-key"
+    assert "apiKey" not in params
     assert params["leagueID"] == "NFL"
     assert params["oddsAvailable"] == "true"
     assert params["limit"] == 12
@@ -43,6 +48,32 @@ def test_client_reads_api_key_from_environment(monkeypatch):
     client = SportsGameOddsClient()
 
     assert client.api_key == "env-key"
+
+
+class FailingSession:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def get(self, url, params, timeout, headers=None):
+        raise self.exc
+
+
+def test_request_errors_do_not_log_the_api_key(caplog):
+    http_error = requests.HTTPError(
+        "429 Client Error: Too Many Requests for url: https://x/?apiKey=secret-key",
+        response=type("R", (), {"status_code": 429})(),
+    )
+    connection_error = requests.ConnectionError(
+        "Max retries exceeded with url: /v2/events?apiKey=secret-key"
+    )
+    for exc in (http_error, connection_error):
+        client = SportsGameOddsClient(api_key="secret-key", session=FailingSession(exc))
+        with caplog.at_level(logging.DEBUG):
+            assert client.events("NFL") == []
+
+    assert "secret-key" not in caplog.text
+    assert "status=429" in caplog.text
+    assert "error=ConnectionError" in caplog.text
 
 
 def test_parser_flattens_player_quotes_and_ignores_team_markets():

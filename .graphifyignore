@@ -8,11 +8,6 @@ graphify-out/
 .claude/
 CLAUDE.md
 
-# Capacitor-generated Android project: Gradle scripts (unparseable by the
-# extractor), template JUnit tests, MainActivity stub, and 26 splash/launcher
-# PNGs that would each cost a vision agent.
-frontend/android/
-
 # Frontend tooling config: tsconfig compilerOptions produced isolated communities
 frontend/tsconfig*.json
 frontend/package-lock.json

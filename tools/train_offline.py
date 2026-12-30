@@ -1,10 +1,10 @@
-"""Desktop-only offline trainer (not shipped to the Android app).
+"""Offline trainer (not part of the runtime API).
 
 Builds a training set from the local SQLite history (see storage.py), fits a
 simple logistic regression per bet type with plain gradient descent (numpy),
 and exports the learned weights as JSON that predictor.py loads at inference
 time. Requires requirements-dev.txt (numpy) - do not import numpy anywhere
-under src/sports_bet_analyzer so the mobile app never needs it.
+under src/sports_bet_analyzer so the runtime API never needs it.
 
 The spread model is trained on top of the market: logit(p) = logit(p_market) + b + w.x,
 where p_market is the no-vig price of the closing spread (fetched from ESPN's core

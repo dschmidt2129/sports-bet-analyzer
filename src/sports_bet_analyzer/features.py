@@ -1,6 +1,6 @@
-"""Feature engineering shared by offline training and mobile-safe inference.
+"""Feature engineering shared by offline training and runtime inference.
 
-Returns plain dicts (no numpy/pandas) so this module works unmodified on Android.
+Returns plain dicts (no numpy/pandas) so the runtime API does not need them.
 """
 
 import math

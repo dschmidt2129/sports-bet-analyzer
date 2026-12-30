@@ -11,3 +11,5 @@ if __name__ == "__main__":
 # todo: create a batch process that will load sports lines that runs on wednesdays and fridays
 
 # todo: should add a process that takes bet hit history and factors that into the suggestions
+
+# todo: need to test the security updates for player parlay changes

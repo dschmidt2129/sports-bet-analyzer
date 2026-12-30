@@ -1,4 +1,4 @@
-"""Mobile-safe inference: pure Python, no numpy/sklearn required at runtime.
+"""Runtime inference: pure Python, no numpy/sklearn required at runtime.
 
 Loads regression weights trained offline (see tools/train_offline.py) and scores
 feature dicts produced by features.py.

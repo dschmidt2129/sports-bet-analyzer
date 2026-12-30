@@ -4,8 +4,6 @@ Each SportsGameOdds stat is mapped to ESPN box-score keys, games are indexed per
 and every lookup takes a `before` time so features never include the game being predicted
 or anything after it. P(stat > line) comes from a per-stat distribution: Poisson for
 counts, Gamma for yardage-like stats.
-
-Stdlib-only so it runs unmodified in the packaged mobile app.
 """
 
 import logging

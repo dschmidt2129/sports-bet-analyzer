@@ -1,7 +1,4 @@
-"""Local SQLite history store so the model can accumulate its own season data.
-
-Stdlib-only (sqlite3) so it works unmodified in the packaged mobile app.
-"""
+"""Local SQLite history store so the model can accumulate its own season data."""
 
 import logging
 import sqlite3

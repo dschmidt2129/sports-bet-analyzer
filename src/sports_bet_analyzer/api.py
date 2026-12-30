@@ -1,4 +1,4 @@
-"""HTTP API for the React and Capacitor client."""
+"""HTTP API for the React client."""
 
 import logging
 import os
@@ -105,7 +105,7 @@ allowed_origins = [
     origin.strip()
     for origin in os.getenv(
         "ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,https://localhost",
+        "http://localhost:5173,http://127.0.0.1:5173",
     ).split(",")
     if origin.strip()
 ]
