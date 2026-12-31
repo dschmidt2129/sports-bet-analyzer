@@ -360,6 +360,21 @@ def test_ranked_player_props_can_require_a_bookmaker():
     assert all(quote["bookmaker_id"] == "draftkings" for quote in ranked)
 
 
+@pytest.mark.parametrize("book", ["bovada", "espnbet"])
+def test_ranked_player_props_never_suggests_excluded_books(book):
+    # The excluded book has the best price on "a" and is the only book on "b".
+    quotes = (
+        _pair("a")
+        + _pair("a", over_odds=105, under_odds=105, book=book)
+        + _pair("b", book=book)
+    )
+
+    ranked = _service(quotes).ranked_player_props("nfl")
+
+    assert {q["odd_id"] for q in ranked} == {"a", "a-under"}
+    assert all(q["bookmaker_id"] == "draftkings" for q in ranked)
+
+
 def test_ranked_player_props_drops_one_sided_markets():
     # The real case: only an over is offered, so SportsGameOdds' fair price (-2842) is meaningless.
     quote = _quote("td-over", "over", odds=25000, line=1.5, fair_odds=-2842)

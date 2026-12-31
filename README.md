@@ -78,6 +78,8 @@ Player-prop probabilities are checked against the market before use:
   (`fairOverUnder`); otherwise the book's no-vig price is used.
 - A model estimate more than 15 points from the book's no-vig price is dropped
   as bad data.
+- Bovada and ESPN BET props are never suggested; their prices still count toward the market
+  consensus.
 - Only full-game props are ranked by default; quarter and half props are
   labelled with their period when included.
 - No leg appears in more than two of the returned parlays.

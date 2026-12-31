@@ -26,6 +26,8 @@ LEAGUE_IDS = {"nfl": "NFL", "college-football": "NCAAF"}
 FULL_GAME_PERIODS = ("game",)
 # A probability further than this from the book's own no-vig price is treated as bad data.
 MAX_MARKET_GAP = 0.15
+# Never suggested, but their prices still count toward the market consensus and training history.
+EXCLUDED_BOOKMAKERS = {"bovada", "espnbet"}
 
 
 def _market_key(quote, side_id):
@@ -260,6 +262,8 @@ class PlayerPropService:
         best = {}
         skipped = {"one_sided": 0, "market_gap": 0}
         for quote in quotes:
+            if (quote.get("bookmaker_id") or "").lower() in EXCLUDED_BOOKMAKERS:
+                continue
             if (
                 bookmaker_id
                 and (quote.get("bookmaker_id") or "").lower() != bookmaker_id.lower()
