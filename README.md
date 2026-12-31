@@ -62,6 +62,24 @@ Choose **Most likely (65%+)** in the NFL player props tab to see only props with
 least a 65% chance to hit. It has no edge requirement, so each prop also shows its
 expected gain or loss per bet at the listed odds; likely props often lose money.
 
+### Expected gain or loss
+
+The average result per bet, as a percentage of the stake, if the same bet were made
+many times and the estimated hit probability were right:
+
+`hit probability × decimal odds − 1`
+
+For example, a $100 bet at -250 with a 68% chance to hit wins $40 68% of the time
+(+$27.20 on average) and loses $100 32% of the time (−$32.00), so it shows
+**Exp. loss 4.8%**. At -250 a bet must hit about 71.4% of the time to break even.
+
+- **Exp. loss**: the odds pay too little for the estimated chance, even if the bet
+  is likely to win. This is common because sportsbooks build their cut into the odds.
+- **Exp. gain**: the odds pay more than the estimated chance requires. The figure is
+  only as good as the probability estimate, so treat a small gain as break-even.
+- Parlay cards show the same figure as "Expected loss per bet" or "Expected gain per
+  bet". Losses tend to be larger there because the book's cut compounds with each leg.
+
 ## Suggested parlays
 
 `/api/parlays` combines priced game picks and player props (props need a
